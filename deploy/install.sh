@@ -6,9 +6,9 @@
 #
 # 用法：
 #   官方源：
-#     curl -fsSL https://raw.githubusercontent.com/printing10101/Virtual-Realm-Manufacturing/main/deploy/install.sh | bash
+#     curl -fsSL https://raw.githubusercontent.com/printing10101/lingjing-forge/main/deploy/install.sh | bash
 #   中国大陆（GitHub 代理加速）：
-#     LINGJING_CN=1 curl -fsSL https://raw.githubusercontent.com/printing10101/Virtual-Realm-Manufacturing/main/deploy/install.sh | bash
+#     LINGJING_CN=1 curl -fsSL https://raw.githubusercontent.com/printing10101/lingjing-forge/main/deploy/install.sh | bash
 #   带参数：
 #     curl -fsSL .../install.sh | bash -s -- --port 8765 --no-systemd
 #
@@ -28,7 +28,7 @@ set -euo pipefail
 # -----------------------------------------------------------------------------
 # 常量与配置
 # -----------------------------------------------------------------------------
-DEFAULT_REPO="https://github.com/printing10101/Virtual-Realm-Manufacturing.git"
+DEFAULT_REPO="https://github.com/printing10101/lingjing-forge.git"
 CN_REPO_PREFIX="https://gh-proxy.com/"
 PYPI_CN="https://mirrors.aliyun.com/pypi/simple/"
 

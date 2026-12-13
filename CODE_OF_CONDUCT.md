@@ -84,12 +84,12 @@ representative at an online or offline event.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement at
-[GitHub Issues](https://github.com/printing10101/Virtual-Realm-Manufacturing/issues)
+[GitHub Issues](https://github.com/printing10101/lingjing-forge/issues)
 (private report via GitHub Security Advisory is also acceptable for sensitive cases).
 All complaints will be reviewed and investigated promptly and fairly.
 
 滥用、骚扰或其他不可接受的行为,可通过
-[GitHub Issues](https://github.com/printing10101/Virtual-Realm-Manufacturing/issues)
+[GitHub Issues](https://github.com/printing10101/lingjing-forge/issues)
 报告给负责执行的社区领导者(敏感案件可通过 GitHub Security Advisory 私密报告)。
 所有投诉都将被迅速且公正地审查与调查。
 

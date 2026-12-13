@@ -6,8 +6,8 @@ authors:
   - alias: printing10101
     given-names: 灵境制造
     name-suffix: "Virtual Realm Manufacturing Team"
-repository-code: "https://github.com/printing10101/Virtual-Realm-Manufacturing"
-url: "https://github.com/printing10101/Virtual-Realm-Manufacturing"
+repository-code: "https://github.com/printing10101/lingjing-forge"
+url: "https://github.com/printing10101/lingjing-forge"
 abstract: >-
   Virtual Realm Manufacturing (灵境制造) is an AI-driven desktop tool that
   automates the entire pipeline from engineering drawing parsing, 3D model
@@ -50,4 +50,4 @@ preferred-citation:
   authors:
     - name: "灵境制造团队"
   year: 2026
-  url: "https://github.com/printing10101/Virtual-Realm-Manufacturing"
+  url: "https://github.com/printing10101/lingjing-forge"

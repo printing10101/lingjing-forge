@@ -22,7 +22,7 @@
 
 ### 推荐方式:GitHub Security Advisory
 
-1. 前往仓库主页 [github.com/printing10101/Virtual-Realm-Manufacturing](https://github.com/printing10101/Virtual-Realm-Manufacturing)
+1. 前往仓库主页 [github.com/printing10101/lingjing-forge](https://github.com/printing10101/lingjing-forge)
 2. 点击 **Security** 标签
 3. 选择 **Report a vulnerability**
 4. 填写漏洞详情(影响范围、复现步骤、建议修复方案)
@@ -150,8 +150,8 @@ GitHub Security Advisory 支持私密协作,在补丁发布前不会公开漏洞
 
 ## Contact
 
-- **安全报告**:[GitHub Security Advisory](https://github.com/printing10101/Virtual-Realm-Manufacturing/security/advisories/new)
-- **一般问题**:[GitHub Issues](https://github.com/printing10101/Virtual-Realm-Manufacturing/issues)(仅非安全问题)
+- **安全报告**:[GitHub Security Advisory](https://github.com/printing10101/lingjing-forge/security/advisories/new)
+- **一般问题**:[GitHub Issues](https://github.com/printing10101/lingjing-forge/issues)(仅非安全问题)
 - **紧急**:若漏洞影响已部署的生产环境且需紧急响应,请在 Security Advisory 中标注 `[URGENT]`
 
 ---

@@ -136,7 +136,7 @@ git clone git@github.com:<您的用户名>/Virtual-Realm-Manufacturing.git
 cd Virtual-Realm-Manufacturing
 
 # 3. 添加上游远程仓库
-git remote add upstream git@github.com:printing10101/Virtual-Realm-Manufacturing.git
+git remote add upstream git@github.com:printing10101/lingjing-forge.git
 
 # 4. 同步上游最新代码
 git fetch upstream
@@ -425,7 +425,7 @@ Fixes #123 或 Resolves #123
 
 ### 提交步骤
 
-1. 访问 [Issues 页面](https://github.com/printing10101/Virtual-Realm-Manufacturing/issues)
+1. 访问 [Issues 页面](https://github.com/printing10101/lingjing-forge/issues)
 2. 点击 "New Issue"，选择 **Bug Report** 模板
 3. 填写以下必填信息：
 

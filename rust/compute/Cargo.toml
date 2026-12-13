@@ -8,7 +8,7 @@ edition = "2021"
 rust-version = "1.70"
 authors = ["Lingjing Manufacturing Team"]
 license = "Apache-2.0"
-repository = "https://github.com/printing10101/Virtual-Realm-Manufacturing"
+repository = "https://github.com/printing10101/lingjing-forge"
 
 [workspace.dependencies]
 # 内部 crate

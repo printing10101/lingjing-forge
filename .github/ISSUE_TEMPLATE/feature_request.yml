@@ -8,7 +8,7 @@ body:
     attributes:
       value: |
         感谢您为灵境制造提出功能建议!请清晰描述您的需求,便于我们评估与实现。
-        提交前请先 [搜索已有 Issue](https://github.com/printing10101/Virtual-Realm-Manufacturing/issues?q=is%3Aissue+label%3Aenhancement) 避免重复建议。
+        提交前请先 [搜索已有 Issue](https://github.com/printing10101/lingjing-forge/issues?q=is%3Aissue+label%3Aenhancement) 避免重复建议。
 
   - type: textarea
     id: summary

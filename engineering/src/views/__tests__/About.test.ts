@@ -24,7 +24,7 @@ const upToDateResult = {
   current_version: '2.7.0',
   latest_version: 'v2.7.0',
   update_available: false,
-  latest_release_url: 'https://github.com/printing10101/Virtual-Realm-Manufacturing/releases/tag/v2.7.0',
+  latest_release_url: 'https://github.com/printing10101/lingjing-forge/releases/tag/v2.7.0',
   checked_at: '2026-08-14T00:00:00+00:00',
   error: null,
 }
@@ -33,7 +33,7 @@ const updateAvailableResult = {
   ...upToDateResult,
   latest_version: 'v2.8.0',
   update_available: true,
-  latest_release_url: 'https://github.com/printing10101/Virtual-Realm-Manufacturing/releases/tag/v2.8.0',
+  latest_release_url: 'https://github.com/printing10101/lingjing-forge/releases/tag/v2.8.0',
 }
 
 describe('About.vue 更新检查', () => {

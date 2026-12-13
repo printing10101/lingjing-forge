@@ -132,7 +132,7 @@ async function onCheckUpdate() {
 function openRelease() {
   const url =
     result.value?.latest_release_url ||
-    'https://github.com/printing10101/Virtual-Realm-Manufacturing/releases/latest'
+    'https://github.com/printing10101/lingjing-forge/releases/latest'
   void openExternalUrl(url)
 }
 

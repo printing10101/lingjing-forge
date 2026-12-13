@@ -67,7 +67,7 @@
 
 ```bash
 # 1. 克隆代码
-git clone https://github.com/printing10101/Virtual-Realm-Manufacturing.git
+git clone https://github.com/printing10101/lingjing-forge.git
 cd Virtual-Realm-Manufacturing
 
 # 2. 配置环境变量

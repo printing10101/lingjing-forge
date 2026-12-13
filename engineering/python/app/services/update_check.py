@@ -6,7 +6,7 @@
 - 设计约束（工业级交付路线图 2.2）：updater 插件接入前的最低成本过渡方案
 
 可配置项：
-- LINGJING_UPDATE_REPO：GitHub 仓库（默认 printing10101/Virtual-Realm-Manufacturing，
+- LINGJING_UPDATE_REPO：GitHub 仓库（默认 printing10101/lingjing-forge，
   便于 fork 与测试注入）
 """
 
@@ -23,7 +23,7 @@ from app.version import VERSION
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_REPO = "printing10101/Virtual-Realm-Manufacturing"
+_DEFAULT_REPO = "printing10101/lingjing-forge"
 _RELEASES_API = "https://api.github.com/repos/{repo}/releases/latest"
 _RELEASES_URL = "https://github.com/{repo}/releases/latest"
 _TIMEOUT_SECONDS = 5.0

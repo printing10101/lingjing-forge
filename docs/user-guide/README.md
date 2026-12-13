@@ -34,5 +34,5 @@
 
 ## 反馈与帮助
 
-- 问题反馈：[GitHub Issues](https://github.com/printing10101/Virtual-Realm-Manufacturing/issues)
+- 问题反馈：[GitHub Issues](https://github.com/printing10101/lingjing-forge/issues)
 - 安全问题：参见 [安全须知](./安全须知.md) 中的"安全事件上报"章节
