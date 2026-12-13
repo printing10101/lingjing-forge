@@ -85,9 +85,7 @@ pub struct SidecarManager {
 
 impl SidecarManager {
     pub fn new(port: u16) -> Result<Self, String> {
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(3))
-            .build()
+        let http = build_loopback_http_client(Duration::from_secs(3))
             .map_err(|e| format!("failed to build reqwest client: {e}"))?;
         Ok(Self {
             state: Arc::new(RwLock::new(BackendState::new(port))),
@@ -242,6 +240,7 @@ impl SidecarManager {
             .env("LNN_HOST", "127.0.0.1")
             .env("LNN_PORT", port.to_string())
             .env("LNN_ENV", "dev")
+            .env("ALLOWED_ORIGINS", "http://tauri.localhost,https://tauri.localhost,tauri://localhost,http://localhost:1420,http://127.0.0.1:1420")
             .env("LNN_LOG_DIR", &log_dir_for_sidecar)
             .env("LNN_STATE_FILE", &state_file_arg)
             .env("PYTHONUNBUFFERED", "1")
@@ -451,28 +450,53 @@ impl SidecarManager {
                     }
                 }
             }
+            let mut ready = false;
             match self.http.get(&url).send().await {
-                Ok(resp) if resp.status().is_success() => {
-                    self.update_status(app, BackendStatus::Running, 100, "后端服务已就绪");
-                    self.emit_launch_progress(app, "ready", 100, "后端服务已就绪", "complete");
-                    return Ok(());
-                }
-                Ok(_) | Err(_) => {
-                    let progress = std::cmp::min(95, 5 + (attempt * 90 / max_attempts) as u8);
-                    if progress > last_progress {
-                        last_progress = progress;
-                        let desc = format!("等待后端就绪 ({progress}%)");
-                        self.update_status(app, BackendStatus::Starting, progress, desc.as_str());
-                        if attempt % 5 == 0 {
-                            self.emit_launch_progress(
-                                app,
-                                "wait_ready",
-                                progress,
-                                &desc,
-                                "loading",
+                Ok(resp) if resp.status().is_success() => match resp.text().await {
+                    Ok(body) if is_valid_ping_payload(&body) => {
+                        ready = true;
+                    }
+                    Ok(body) => {
+                        if attempt == 0 || attempt % 10 == 0 {
+                            let preview: String = body.chars().take(120).collect();
+                            log::warn!(
+                                "[sidecar] 健康检查返回 2xx 但响应非有效 ping JSON（疑似端口冲突）: url={} body={:?}",
+                                url,
+                                preview
                             );
                         }
                     }
+                    Err(e) => {
+                        if attempt == 0 || attempt % 10 == 0 {
+                            log::warn!("[sidecar] 读取健康检查响应体失败: {} -> {}", url, e);
+                        }
+                    }
+                },
+                Ok(resp) => {
+                    if attempt == 0 || attempt % 10 == 0 {
+                        log::warn!(
+                            "[sidecar] 健康检查返回非成功状态（可能端口被其他服务占用）: {} -> {}",
+                            url,
+                            resp.status()
+                        );
+                    }
+                }
+                Err(e) => {
+                    log::debug!("[sidecar] 健康检查请求尚未就绪: {} -> {}", url, e);
+                }
+            }
+            if ready {
+                self.update_status(app, BackendStatus::Running, 100, "后端服务已就绪");
+                self.emit_launch_progress(app, "ready", 100, "后端服务已就绪", "complete");
+                return Ok(());
+            }
+            let progress = std::cmp::min(95, 5 + (attempt * 90 / max_attempts) as u8);
+            if progress > last_progress {
+                last_progress = progress;
+                let desc = format!("等待后端就绪 ({progress}%)");
+                self.update_status(app, BackendStatus::Starting, progress, desc.as_str());
+                if attempt % 5 == 0 {
+                    self.emit_launch_progress(app, "wait_ready", progress, &desc, "loading");
                 }
             }
             sleep(Duration::from_millis(500)).await;
@@ -504,17 +528,14 @@ impl SidecarManager {
 
         // 第 1 步：尝试 HTTP 通知 Python 端优雅关闭
         let mut graceful_succeeded = false;
-        match reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(2))
-            .build()
-        {
+        match build_loopback_http_client(std::time::Duration::from_secs(2)) {
             Ok(client) => match client.post(&shutdown_url).send().await {
                 Ok(resp) => {
                     log::info!(
                         "[stop] graceful shutdown endpoint responded: {}",
                         resp.status()
                     );
-                    graceful_succeeded = true;
+                    graceful_succeeded = resp.status().is_success();
                 }
                 Err(e) => {
                     log::debug!("[stop] HTTP shutdown 通知失败: {e}");
@@ -601,9 +622,38 @@ impl SidecarManager {
     }
 }
 
-/// 探测指定端口是否空闲（能否在 127.0.0.1 上绑定）
+/// 构建访问本机回环后端的 HTTP 客户端，显式禁用系统/环境代理，
+/// 避免 Windows 代理或环境变量劫持 `127.0.0.1` 请求。
+pub(crate) fn build_loopback_http_client(timeout: Duration) -> Result<reqwest::Client, reqwest::Error> {
+    reqwest::Client::builder()
+        .no_proxy()
+        .timeout(timeout)
+        .build()
+}
+
+/// 校验 `/api/health/ping` 响应体确认为灵境后端返回的 `{"ping": true}`。
+pub(crate) fn is_valid_ping_payload(body: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("ping").and_then(|p| p.as_bool()))
+        == Some(true)
+}
+
+/// 探测指定端口是否空闲。
+///
+/// Windows 下若其他进程已监听 `0.0.0.0:port` 或 `[::]:port`，仅调用
+/// `TcpListener::bind(("127.0.0.1", port))` 仍可能返回成功，导致端口冲突漏检。
+/// 因此先主动尝试连接 `127.0.0.1:port` 与 `[::1]:port`，确认无服务监听后再尝试绑定 `127.0.0.1:port`。
 fn port_is_free(port: u16) -> bool {
-    std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
+    let v4_addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    if std::net::TcpStream::connect_timeout(&v4_addr, Duration::from_millis(100)).is_ok() {
+        return false;
+    }
+    let v6_addr = std::net::SocketAddr::from(([0, 0, 0, 0, 0, 0, 0, 1], port));
+    if std::net::TcpStream::connect_timeout(&v6_addr, Duration::from_millis(100)).is_ok() {
+        return false;
+    }
+    std::net::TcpListener::bind(v4_addr).is_ok()
 }
 
 /// 寻找可用端口
@@ -761,4 +811,52 @@ fn resolve_python_script_and_dir(
         "start_server.py".to_string(),
         std::env::current_dir().unwrap_or_default(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_is_valid_ping_payload() {
+        assert!(is_valid_ping_payload(r#"{"ping":true}"#));
+        assert!(is_valid_ping_payload(r#"{"ping": true, "extra": 1}"#));
+        assert!(!is_valid_ping_payload(r#"{"ping":false}"#));
+        assert!(!is_valid_ping_payload(r#"{"status":"ok"}"#));
+        assert!(!is_valid_ping_payload("<html>404 Not Found</html>"));
+        assert!(!is_valid_ping_payload(""));
+    }
+
+    #[test]
+    fn test_port_is_free_detects_loopback_listener() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind ephemeral port");
+        let port = listener.local_addr().unwrap().port();
+        assert!(!port_is_free(port), "port {port} bound on 127.0.0.1 must not be reported free");
+        drop(listener);
+    }
+
+    #[test]
+    fn test_port_is_free_detects_wildcard_ipv4_listener() {
+        // 复现 Windows 下 0.0.0.0:port 被占用时，单独 bind(127.0.0.1:port) 仍误报成功的场景
+        let listener = std::net::TcpListener::bind(("0.0.0.0", 0)).expect("bind wildcard port");
+        let port = listener.local_addr().unwrap().port();
+        assert!(!port_is_free(port), "port {port} bound on 0.0.0.0 must not be reported free");
+        let chosen = find_available_port(port);
+        assert_ne!(chosen, port, "find_available_port must skip occupied wildcard port {port}");
+        drop(listener);
+    }
+
+    #[test]
+    fn test_port_is_free_detects_ipv6_loopback_listener() {
+        if let Ok(listener) = std::net::TcpListener::bind(("::1", 0)) {
+            let port = listener.local_addr().unwrap().port();
+            assert!(!port_is_free(port), "port {port} bound on ::1 must not be reported free");
+            drop(listener);
+        }
+    }
+
+    #[test]
+    fn test_build_loopback_http_client() {
+        assert!(build_loopback_http_client(Duration::from_secs(2)).is_ok());
+    }
 }

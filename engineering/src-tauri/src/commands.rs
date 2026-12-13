@@ -91,12 +91,13 @@ pub async fn restart_backend<R: Runtime>(
 pub async fn ping_backend(state: State<'_, AppState>) -> Result<bool, String> {
     let port = state.sidecar.state().port;
     let url = format!("http://127.0.0.1:{port}/api/health/ping");
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(3))
-        .build()
+    let client = crate::sidecar::build_loopback_http_client(std::time::Duration::from_secs(3))
         .map_err(|e| e.to_string())?;
     match client.get(&url).send().await {
-        Ok(resp) if resp.status().is_success() => Ok(true),
+        Ok(resp) if resp.status().is_success() => match resp.text().await {
+            Ok(body) => Ok(crate::sidecar::is_valid_ping_payload(&body)),
+            Err(_) => Ok(false),
+        },
         Ok(_) => Ok(false),
         Err(_) => Ok(false),
     }
@@ -271,9 +272,7 @@ fn map_backend_item(item: BackendHealthItem) -> HealthItem {
 /// 内部辅助：调用后端 /api/v1/health/system 端点
 async fn fetch_backend_health(port: u16) -> Result<Vec<HealthItem>, String> {
     let url = format!("http://127.0.0.1:{port}/api/v1/health/system");
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(8))
-        .build()
+    let client = crate::sidecar::build_loopback_http_client(std::time::Duration::from_secs(8))
         .map_err(|e| e.to_string())?;
     let resp = client
         .get(&url)
@@ -414,7 +413,7 @@ pub async fn get_diagnostics_text<R: Runtime>(
 ) -> Result<String, String> {
     let mut buf = String::new();
     let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC");
-    buf.push_str(&format!("=== 灵境制造 V4 诊断报告 ===\n"));
+    buf.push_str("=== 灵境制造 诊断报告 ===\n");
     buf.push_str(&format!("生成时间: {now}\n\n"));
 
     // 应用版本

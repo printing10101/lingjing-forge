@@ -65,7 +65,7 @@
     "category": "DeveloperTool",
     "copyright": "Copyright © 2026 灵境制造团队",
     "shortDescription": "AI驱动的3D建模与工艺规划系统",
-    "longDescription": "灵境制造 V4 - 一体化部署的AI驱动3D建模与工艺规划系统，内置Python后端服务，开箱即用。",
+    "longDescription": "灵境制造 - 一体化部署的AI驱动3D建模与工艺规划系统，内置Python后端服务，开箱即用。",
     "windows": {
       "wix": {
         "language": "zh-CN"

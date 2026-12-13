@@ -1,4 +1,4 @@
-//! 灵境制造 V4 - Tauri 桌面应用入口
+//! 灵境制造 - Tauri 桌面应用入口
 //!
 //! 该 crate 负责：
 //! 1. 启动 Tauri 运行时与窗口
@@ -205,6 +205,8 @@ pub fn run() {
     };
 
     let manager_for_setup = manager.clone();
+    let main_close_requested = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let main_close_for_setup = main_close_requested.clone();
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
@@ -238,8 +240,7 @@ pub fn run() {
                 let manager_for_start = manager_for_setup.clone();
                 let app_for_start = app_handle.clone();
                 tauri::async_runtime::spawn(async move {
-                    // 应用启动后稍等片刻，让 UI 有时间显示"启动中"状态
-                    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                    // 立即启动后端 sidecar，与 splashscreen 渲染并行以缩短冷启动等待
                     diag_log("[sidecar] 开始启动后端 sidecar");
                     match manager_for_start.start(&app_for_start).await {
                         Ok(_) => diag_log("[sidecar] 后端启动成功"),
@@ -258,6 +259,7 @@ pub fn run() {
             {
                 let manager_for_close = manager_for_setup.clone();
                 let app_for_close = app_handle.clone();
+                let main_close_flag = main_close_for_setup.clone();
                 tauri::async_runtime::spawn(async move {
                     // 短暂延迟让 splashscreen 先完成初始渲染。
                     // Tauri 本身能正确处理多窗口 WebView2 的并发创建，
@@ -270,7 +272,7 @@ pub fn run() {
                         "main",
                         tauri::WebviewUrl::App("index.html".into()),
                     )
-                    .title("灵境制造 V4")
+                    .title("灵境制造")
                     .inner_size(1440.0, 900.0)
                     .min_inner_size(1024.0, 700.0)
                     .resizable(true)
@@ -299,98 +301,85 @@ pub fn run() {
                         }
                     };
 
-                    // 诊断：立即检查 main 窗口 URL，确认 WebView2 加载方向是否正确
-                    if let Some(win) = app_for_close.get_webview_window("main") {
-                        match win.url() {
-                            Ok(url) => log::info!("[诊断] main 窗口 URL (创建后): {url}"),
-                            Err(e) => log::error!("[诊断] 获取 main 窗口 URL 失败: {e}"),
-                        }
-                        // 立即 eval：设置 title 确认 WebView2 JS 引擎是否工作
-                        match win.eval(r#"try{document.title='WEBVIEW_CREATED';}catch(e){}"#) {
-                            Ok(_) => log::info!("[诊断] 立即 eval 注入成功 (设置 title)"),
-                            Err(e) => log::error!("[诊断] 立即 eval 注入失败: {e}"),
-                        }
-                    }
-
-                    // 诊断：2 秒后 eval 注入完整诊断代码（不等 5 秒，加快反馈）
-                    // 取 sidecar 实际解析到的端口而非编译期常量：sidecar.rs 在首选端口被
-                    // 占用时会退化到空闲端口，此处必须跟随，否则诊断通道静默失效。
-                    let api_base = format!("http://127.0.0.1:{}", manager_for_close.state().port);
-                    let app_for_eval = app_for_close.clone();
-                    tauri::async_runtime::spawn(async move {
-                        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                        if let Some(win) = app_for_eval.get_webview_window("main") {
-                            log::info!("[诊断] 2秒后 eval 注入诊断代码");
-                            match win.url() {
-                                Ok(url) => log::info!("[诊断] main 窗口 URL (2s): {url}"),
-                                Err(e) => log::error!("[诊断] 获取 main 窗口 URL 失败 (2s): {e}"),
-                            }
-                            match win.title() {
-                                Ok(title) => log::info!("[诊断] main 窗口标题 (2s): {title}"),
-                                Err(e) => log::error!("[诊断] 获取 main 窗口标题失败 (2s): {e}"),
-                            }
-                            let js = r#"
-                                (function() {
-                                    // __API_BASE__ 由 Rust 侧替换为 sidecar 实际解析到的端口。
-                                    // 首选端口被占用时 sidecar 会退化到空闲端口（sidecar.rs
-                                    // find_available_port），硬编码 8765 会让诊断通道在端口漂移时静默失效。
-                                    var API = '__API_BASE__';
-                                    try {
-                                        var mounted = window.__VUE_MOUNTED__ || false;
-                                        var diagInstalled = window.__DIAG_INSTALLED__ || false;
-                                        var appEl = document.getElementById('app');
-                                        var appHtml = appEl ? appEl.innerHTML.substring(0, 500) : 'NO_APP_ELEMENT';
-                                        var appLen = appEl ? appEl.innerHTML.length : 0;
-                                        var scripts = document.querySelectorAll('script').length;
-                                        var readyState = document.readyState;
-                                        var title = document.title;
-                                        var href = location.href;
-                                        var msg = 'title=' + title + ' mounted=' + mounted + ' diagInstalled=' + diagInstalled + ' appLen=' + appLen + ' scripts=' + scripts + ' readyState=' + readyState + ' url=' + href + ' appHtml=' + appHtml;
-                                        var fullHtml = appEl ? appEl.innerHTML : '';
-                                        var bodyText = document.body ? document.body.innerText.substring(0, 300) : '';
-                                        var errMsgs = window.__ERR_MSGS__ || [];
-                                        var fatalLog = 'FULLHTML=[' + fullHtml + '] BODYTEXT=[' + bodyText + '] ERRS=' + JSON.stringify(errMsgs);
-                                        try { fetch(API + '/api/health/ping?__full__=' + encodeURIComponent(fatalLog)).catch(function(){}); } catch(e2) {}
-                                        var diagDiv = document.createElement('div');
-                                        diagDiv.id = '__RUST_DIAG__';
-                                        diagDiv.style.cssText = 'position:fixed;top:0;left:0;right:0;background:#1e1e1e;color:#0f0;font-family:Consolas,monospace;font-size:12px;padding:8px;z-index:999999;white-space:pre-wrap;max-height:300px;overflow:auto;';
-                                        diagDiv.textContent = '[RUST DIAG 2s] ' + msg + '
-
-[FULL] ' + (appEl ? appEl.innerHTML : 'NO_APP');
-                                        if (document.body) document.body.appendChild(diagDiv);
-                                        // P0-修复：fetch 必须挂 .catch()，否则端口漂移（8765 被占用）时
-                                        // promise rejection 是异步的，外层 try/catch 捕获不到，
-                                        // 会触发 main.ts 全局 unhandledrejection 监听，渲染致命错误页覆盖整个 UI。
-                                        try {
-                                            fetch(API + '/api/health/ping?__diag__=' + encodeURIComponent(msg)).catch(function(){});
-                                        } catch(e) {
-                                            if (diagDiv) diagDiv.textContent += '\n[FETCH_FAIL] ' + e.message;
-                                            try {
-                                                fetch(API + '/api/health/ping?__diag__=FETCH_FAIL=' + encodeURIComponent(e.message)).catch(function(){});
-                                            } catch(e2) {}
-                                        }
-                                    } catch(e) {
-                                        try {
-                                            fetch(API + '/api/health/ping?__diag__=EVAL_ERROR=' + encodeURIComponent(e.message)).catch(function(){});
-                                        } catch(e2) {}
-                                    }
-                                })();
-                            "#.replace("__API_BASE__", &api_base);
-                            match win.eval(js.as_str()) {
-                                Ok(_) => log::info!("[诊断] eval 注入成功 (2s)"),
-                                Err(e) => log::error!("[诊断] eval 注入失败 (2s): {e}"),
-                            }
-                        } else {
-                            log::warn!("[诊断] main 窗口不存在 (2s)");
-                        }
-                    });
-
-                    // 诊断模式：仅在 debug 构建下打开 DevTools
-                    // release 构建不再打开 DevTools，避免暴露 __TAURI__ 全局对象与开发工具入口
-                    // （devtools feature 仍保留在 Cargo.toml，是为了 release 出包后通过环境变量
-                    //   或快捷键按需打开；这里仅控制默认行为）
+                    // 诊断注入 + DevTools 仅在 debug 构建下启用，避免 release 版本出现
+                    // WEBVIEW_CREATED 标题篡改、#__RUST_DIAG__ 调试浮层与额外健康 ping 请求。
                     #[cfg(debug_assertions)]
                     {
+                        if let Some(win) = app_for_close.get_webview_window("main") {
+                            match win.url() {
+                                Ok(url) => log::info!("[诊断] main 窗口 URL (创建后): {url}"),
+                                Err(e) => log::error!("[诊断] 获取 main 窗口 URL 失败: {e}"),
+                            }
+                            match win.eval(r#"try{document.title='WEBVIEW_CREATED';}catch(e){}"#) {
+                                Ok(_) => log::info!("[诊断] 立即 eval 注入成功 (设置 title)"),
+                                Err(e) => log::error!("[诊断] 立即 eval 注入失败: {e}"),
+                            }
+                        }
+
+                        // 取 sidecar 实际解析到的端口而非编译期常量：sidecar.rs 在首选端口被
+                        // 占用时会退化到空闲端口，此处必须跟随，否则诊断通道静默失效。
+                        let api_base = format!("http://127.0.0.1:{}", manager_for_close.state().port);
+                        let app_for_eval = app_for_close.clone();
+                        tauri::async_runtime::spawn(async move {
+                            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                            if let Some(win) = app_for_eval.get_webview_window("main") {
+                                log::info!("[诊断] 2秒后 eval 注入诊断代码");
+                                match win.url() {
+                                    Ok(url) => log::info!("[诊断] main 窗口 URL (2s): {url}"),
+                                    Err(e) => log::error!("[诊断] 获取 main 窗口 URL 失败 (2s): {e}"),
+                                }
+                                match win.title() {
+                                    Ok(title) => log::info!("[诊断] main 窗口标题 (2s): {title}"),
+                                    Err(e) => log::error!("[诊断] 获取 main 窗口标题失败 (2s): {e}"),
+                                }
+                                let js = r#"
+                                    (function() {
+                                        var API = '__API_BASE__';
+                                        try {
+                                            var mounted = window.__VUE_MOUNTED__ || false;
+                                            var diagInstalled = window.__DIAG_INSTALLED__ || false;
+                                            var appEl = document.getElementById('app');
+                                            var appHtml = appEl ? appEl.innerHTML.substring(0, 500) : 'NO_APP_ELEMENT';
+                                            var appLen = appEl ? appEl.innerHTML.length : 0;
+                                            var scripts = document.querySelectorAll('script').length;
+                                            var readyState = document.readyState;
+                                            var title = document.title;
+                                            var href = location.href;
+                                            var msg = 'title=' + title + ' mounted=' + mounted + ' diagInstalled=' + diagInstalled + ' appLen=' + appLen + ' scripts=' + scripts + ' readyState=' + readyState + ' url=' + href + ' appHtml=' + appHtml;
+                                            var fullHtml = appEl ? appEl.innerHTML : '';
+                                            var bodyText = document.body ? document.body.innerText.substring(0, 300) : '';
+                                            var errMsgs = window.__ERR_MSGS__ || [];
+                                            var fatalLog = 'FULLHTML=[' + fullHtml + '] BODYTEXT=[' + bodyText + '] ERRS=' + JSON.stringify(errMsgs);
+                                            try { fetch(API + '/api/health/ping?__full__=' + encodeURIComponent(fatalLog)).catch(function(){}); } catch(e2) {}
+                                            var diagDiv = document.createElement('div');
+                                            diagDiv.id = '__RUST_DIAG__';
+                                            diagDiv.style.cssText = 'position:fixed;top:0;left:0;right:0;background:#1e1e1e;color:#0f0;font-family:Consolas,monospace;font-size:12px;padding:8px;z-index:999999;white-space:pre-wrap;max-height:300px;overflow:auto;';
+                                            diagDiv.textContent = '[RUST DIAG 2s] ' + msg + '\n\n[FULL] ' + (appEl ? appEl.innerHTML : 'NO_APP');
+                                            if (document.body) document.body.appendChild(diagDiv);
+                                            try {
+                                                fetch(API + '/api/health/ping?__diag__=' + encodeURIComponent(msg)).catch(function(){});
+                                            } catch(e) {
+                                                if (diagDiv) diagDiv.textContent += '\n[FETCH_FAIL] ' + e.message;
+                                                try {
+                                                    fetch(API + '/api/health/ping?__diag__=FETCH_FAIL=' + encodeURIComponent(e.message)).catch(function(){});
+                                                } catch(e2) {}
+                                            }
+                                        } catch(e) {
+                                            try {
+                                                fetch(API + '/api/health/ping?__diag__=EVAL_ERROR=' + encodeURIComponent(e.message)).catch(function(){});
+                                            } catch(e2) {}
+                                        }
+                                    })();
+                                "#.replace("__API_BASE__", &api_base);
+                                match win.eval(js.as_str()) {
+                                    Ok(_) => log::info!("[诊断] eval 注入成功 (2s)"),
+                                    Err(e) => log::error!("[诊断] eval 注入失败 (2s): {e}"),
+                                }
+                            } else {
+                                log::warn!("[诊断] main 窗口不存在 (2s)");
+                            }
+                        });
+
                         if let Some(win) = app_for_close.get_webview_window("main") {
                             let _ = win.open_devtools();
                         }
@@ -399,8 +388,10 @@ pub fn run() {
                     // 为主窗口注册关闭事件：主窗口关闭 -> 优雅停止后端
                     let mgr = manager_for_close.clone();
                     let app_h = app_for_close.clone();
+                    let close_flag = main_close_flag.clone();
                     main_window.on_window_event(move |event| {
                         if let WindowEvent::CloseRequested { .. } = event {
+                            close_flag.store(true, std::sync::atomic::Ordering::SeqCst);
                             let mgr = mgr.clone();
                             let app_h = app_h.clone();
                             // H1 bug 修复：原代码使用 block_on 在 UI 线程上同步等待
@@ -466,22 +457,20 @@ pub fn run() {
     };
 
     let manager_for_run = manager.clone();
+    let main_close_for_run = main_close_requested.clone();
     // 启动时刻：用于 ExitRequested 竞态保护（splash 关闭与 main 窗口
     // 创建存在竞态，启动初期收到的退出请求多为误触发）
     let start_instant = std::time::Instant::now();
     app.run(move |_app_handle, event| match event {
         RunEvent::ExitRequested { api, .. } => {
             log::info!("收到 ExitRequested，进程即将退出");
-            // 启动竞态保护：splashscreen 关闭时若 main 窗口尚未可见
-            // （visible=false，仍在创建），Tauri 会误判"所有窗口已关闭"
-            // 并触发 ExitRequested。启动初期一律阻止，超时后正常放行，
-            // 保证用户手动关闭窗口仍可正常退出。
+            let user_closed_main = main_close_for_run.load(std::sync::atomic::Ordering::SeqCst);
             let elapsed = start_instant.elapsed();
-            if elapsed < std::time::Duration::from_secs(20) {
+            if !user_closed_main && elapsed < std::time::Duration::from_secs(20) {
                 api.prevent_exit();
                 log::info!("启动初期 ExitRequested 被阻止（splash/main 竞态保护）");
             } else {
-                log::info!("退出请求已放行（超过启动保护窗口）");
+                log::info!("退出请求已放行");
             }
         }
         RunEvent::Exit => {
