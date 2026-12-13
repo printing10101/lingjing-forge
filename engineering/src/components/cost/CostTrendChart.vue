@@ -37,12 +37,11 @@
 
 <script lang="ts" setup>
 import { ref, watch } from "vue";
-import * as echarts from "echarts";
 import { Refresh } from "@element-plus/icons-vue";
 import { useI18n } from "vue-i18n";
 import http from "@/utils/http";
 import { API_CONFIG, buildApiPath } from "@/config/api";
-import { useEChart } from "@/composables/useEChart";
+import { echartsGraphic, useEChart } from "@/composables/useEChart";
 
 const { t } = useI18n();
 
@@ -106,7 +105,7 @@ async function loadData() {
             data: totalCosts,
             lineStyle: { width: 3, color: "var(--accent-primary)" },
             areaStyle: {
-              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              color: new echartsGraphic.LinearGradient(0, 0, 0, 1, [
                 { offset: 0, color: "rgba(64,158,255,0.3)" },
                 { offset: 1, color: "rgba(64,158,255,0.05)" },
               ]),

@@ -31,19 +31,20 @@ defineEmits<{
 }
 
 .filter-group {
-  display: flex;
-  gap: 0;
-  background: var(--bg-tertiary);
-  border-radius: var(--radius-md);
+  display: inline-flex;
+  gap: 2px;
+  background: var(--bg-100);
+  border: 1px solid var(--glass-hairline);
+  border-radius: var(--radius-full);
   padding: 3px;
 }
 
 .filter-btn {
-  padding: 7px 22px;
+  padding: 6px 18px;
   border: none;
   background: transparent;
-  border-radius: calc(var(--radius-md) - 2px);
-  font-size: 0.825rem;
+  border-radius: var(--radius-full);
+  font-size: 0.78rem;
   font-weight: 500;
   color: var(--text-secondary);
   cursor: pointer;

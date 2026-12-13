@@ -19,6 +19,33 @@
         </p>
       </div>
 
+      <!-- 桌面模式后端未就绪状态提示与一键恢复 -->
+      <div
+        v-if="showBackendBanner"
+        class="backend-banner"
+        :class="backendState.status === 'starting' ? 'backend-banner--starting' : 'backend-banner--stopped'"
+        data-testid="backend-status-banner"
+      >
+        <div class="backend-banner__text">
+          <span v-if="backendState.status === 'starting'">
+            本地引擎启动中（{{ backendState.progress }}%），请稍候...
+          </span>
+          <span v-else>
+            本地引擎未运行（{{ backendState.message || '已停止' }}），无法登录
+          </span>
+        </div>
+        <el-button
+          v-if="backendState.status !== 'starting'"
+          size="small"
+          type="primary"
+          :loading="backendActionLoading"
+          data-testid="backend-recover-btn"
+          @click="handleRecoverBackend"
+        >
+          启动引擎
+        </el-button>
+      </div>
+
       <div class="login-tabs">
         <button
           class="login-tab"
@@ -159,17 +186,37 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { Avatar, Lock, SetUp, User } from '@element-plus/icons-vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
-import { Avatar, Lock, SetUp, User } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
+import { useBackendStatus } from '@/composables/useBackendStatus'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const {
+  state: backendState,
+  tauriMode,
+  loading: backendActionLoading,
+  start: startBackend,
+  restart: restartBackend,
+} = useBackendStatus()
+
+const showBackendBanner = computed(
+  () => tauriMode.value && backendState.status !== 'running',
+)
+
+async function handleRecoverBackend(): Promise<void> {
+  if (backendState.status === 'crashed' || backendState.status === 'failed') {
+    await restartBackend()
+  } else {
+    await startBackend()
+  }
+}
 
 type AuthTab = 'login' | 'register'
 
@@ -336,6 +383,34 @@ onMounted(() => {
   align-items: center;
   margin-bottom: 22px;
   text-align: center;
+}
+
+.backend-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.backend-banner--starting {
+  background: var(--info-bg, rgba(0, 122, 255, 0.08));
+  color: var(--accent-primary);
+  border: 1px solid rgba(0, 122, 255, 0.25);
+}
+
+.backend-banner--stopped {
+  background: var(--error-bg, rgba(255, 59, 48, 0.08));
+  color: var(--error, #ff3b30);
+  border: 1px solid rgba(255, 59, 48, 0.25);
+}
+
+.backend-banner__text {
+  flex: 1;
 }
 
 .login-logo {

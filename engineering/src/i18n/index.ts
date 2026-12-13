@@ -1,6 +1,5 @@
 import { createI18n, type Composer } from 'vue-i18n'
 import zhCN from '@/locales/zh-CN'
-import en from '@/locales/en'
 
 const SUPPORTED_LOCALES = ['zh-CN', 'en'] as const
 type SupportedLocale = typeof SUPPORTED_LOCALES[number]
@@ -23,12 +22,24 @@ const i18n = createI18n({
   fallbackLocale: 'zh-CN',
   messages: {
     'zh-CN': zhCN,
-    en: en,
   },
 })
 
-function setLocale(locale: SupportedLocale) {
-  const composer = i18n.global as Composer
+async function ensureLocaleLoaded(locale: SupportedLocale): Promise<void> {
+  const composer = i18n.global as unknown as Composer
+  if (locale === 'en' && !composer.availableLocales.includes('en')) {
+    const mod = await import('@/locales/en')
+    composer.setLocaleMessage('en', mod.default)
+  }
+}
+
+if (initialLocale === 'en') {
+  void ensureLocaleLoaded('en')
+}
+
+async function setLocale(locale: SupportedLocale) {
+  await ensureLocaleLoaded(locale)
+  const composer = i18n.global as unknown as Composer
   composer.locale.value = locale
   localStorage.setItem('app_locale', locale)
 }

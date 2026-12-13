@@ -59,7 +59,6 @@ window.addEventListener('unhandledrejection', (e) => {
 import { createApp, ref } from 'vue'
 import { createPinia } from 'pinia'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import en from 'element-plus/es/locale/lang/en'
 import App from './App.vue'
 import router from './router'
 import { i18n, setLocale, type SupportedLocale } from './i18n'
@@ -74,16 +73,25 @@ function getLocale(): string {
   return localStorage.getItem('app_locale') || 'zh-CN'
 }
 
-const elLocale = ref(getLocale() === 'en' ? en : zhCn)
+const elLocale = ref(zhCn)
 
-function syncElLocale(locale: string) {
-  elLocale.value = locale === 'en' ? en : zhCn
+async function syncElLocale(locale: string) {
+  if (locale === 'en') {
+    const mod = await import('element-plus/es/locale/lang/en')
+    elLocale.value = mod.default
+  } else {
+    elLocale.value = zhCn
+  }
+}
+
+if (getLocale() === 'en') {
+  void syncElLocale('en')
 }
 
 const originalSetLocale = setLocale
-function setLocaleWithEl(locale: SupportedLocale) {
-  originalSetLocale(locale)
-  syncElLocale(locale)
+async function setLocaleWithEl(locale: SupportedLocale) {
+  await originalSetLocale(locale)
+  await syncElLocale(locale)
 }
 (window as Window & { __setLocale?: typeof setLocaleWithEl }).__setLocale = setLocaleWithEl
 

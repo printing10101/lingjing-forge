@@ -13,7 +13,43 @@
  */
 import { computed, markRaw, toRaw, toValue } from 'vue'
 import type { Component, MaybeRefOrGetter } from 'vue'
-import * as icons from '@element-plus/icons-vue'
+import {
+  Box,
+  Check,
+  Checked,
+  CircleCheck,
+  CircleClose,
+  Clock,
+  DataAnalysis,
+  DataLine,
+  Document,
+  Monitor,
+  Setting,
+  Tools,
+  TrendCharts,
+  VideoPlay,
+  Warning,
+  WarningFilled,
+} from '@element-plus/icons-vue'
+
+const ICON_REGISTRY: Record<string, Component> = {
+  Box,
+  Check,
+  Checked,
+  CircleCheck,
+  CircleClose,
+  Clock,
+  DataAnalysis,
+  DataLine,
+  Document,
+  Monitor,
+  Setting,
+  Tools,
+  TrendCharts,
+  VideoPlay,
+  Warning,
+  WarningFilled,
+}
 
 export interface StatsCardItem {
   label: string
@@ -64,8 +100,8 @@ export function useStatsCards(
   function resolveIcon(icon: Component | string | undefined): Component | undefined {
     if (!icon) return undefined
     if (typeof icon !== 'string') return markRaw(toRaw(icon))
-    return Object.prototype.hasOwnProperty.call(icons, icon)
-      ? icons[icon as keyof typeof icons]
+    return Object.prototype.hasOwnProperty.call(ICON_REGISTRY, icon)
+      ? ICON_REGISTRY[icon]
       : undefined
   }
 

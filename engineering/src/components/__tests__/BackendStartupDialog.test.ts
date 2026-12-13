@@ -349,23 +349,11 @@ describe('BackendStartupDialog.vue', () => {
   })
 
   describe('onSkip 方法', () => {
-    it('调用 stop 并关闭对话框', async () => {
+    it('仅关闭对话框且不终止后端进程', async () => {
       wrapper = mountComponent({ modelValue: true })
       await wrapper.vm.onSkip()
-      expect(mockStop).toHaveBeenCalled()
+      expect(mockStop).not.toHaveBeenCalled()
       expect(wrapper.emitted('update:modelValue')![0]).toEqual([false])
-    })
-
-    it('stop 失败时不阻塞对话框关闭', async () => {
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      mockStop.mockRejectedValueOnce(new Error('stop failed'))
-      wrapper = mountComponent({ modelValue: true })
-      await wrapper.vm.onSkip()
-      // 生产 onSkip 不返回 promise：flush 微任务等待 stop().catch 回调
-      await flushPromises()
-      expect(warnSpy).toHaveBeenCalled()
-      expect(wrapper.emitted('update:modelValue')![0]).toEqual([false])
-      warnSpy.mockRestore()
     })
   })
 

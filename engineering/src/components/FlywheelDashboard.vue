@@ -92,6 +92,11 @@
       <el-tab-pane :label="t('flywheel.tabSnapshots')" name="snapshots">
         <SnapshotWorkbench v-if="visitedTabs.snapshots" />
       </el-tab-pane>
+
+      <!-- ====== Tab 7: 策略演进与 Replay 门控 ====== -->
+      <el-tab-pane label="策略演进与门控" name="evolution">
+        <FlywheelEvolutionPanel v-if="visitedTabs.evolution" />
+      </el-tab-pane>
     </el-tabs>
   </div>
 </template>
@@ -108,6 +113,7 @@ import FlywheelFeedback from "./flywheel/FlywheelFeedback.vue";
 import FlywheelModels from "./flywheel/FlywheelModels.vue";
 import FlywheelMetrics from "./flywheel/FlywheelMetrics.vue";
 import FlywheelLearnings from "./flywheel/FlywheelLearnings.vue";
+import FlywheelEvolutionPanel from "./flywheel/FlywheelEvolutionPanel.vue";
 import SnapshotWorkbench from "@/components/snapshot/SnapshotWorkbench.vue";
 
 const { t } = useI18n();
@@ -116,7 +122,7 @@ const route = useRoute();
 
 // 本地状态
 const activeTab = ref<
-  "overview" | "feedback" | "models" | "metrics" | "learnings" | "snapshots"
+  "overview" | "feedback" | "models" | "metrics" | "learnings" | "snapshots" | "evolution"
 >("overview");
 const metricsDays = ref<number>(7);
 

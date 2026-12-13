@@ -23,13 +23,30 @@ vi.mock('@/utils/formatters', () => ({
   formatSecondsTimestamp: (ts: number | null) => (ts == null ? '' : new Date(ts * 1000).toISOString()),
 }))
 
-// Mock echarts 避免真实初始化
-vi.mock('echarts', () => ({
+// Mock echarts/core 避免真实初始化
+vi.mock('echarts/core', () => ({
+  use: vi.fn(),
   init: vi.fn(() => ({
     setOption: vi.fn(),
     resize: vi.fn(),
     dispose: vi.fn(),
   })),
+  graphic: {
+    LinearGradient: vi.fn(),
+  },
+}))
+vi.mock('echarts/charts', () => ({
+  BarChart: {},
+  LineChart: {},
+  PieChart: {},
+}))
+vi.mock('echarts/components', () => ({
+  GridComponent: {},
+  LegendComponent: {},
+  TooltipComponent: {},
+}))
+vi.mock('echarts/renderers', () => ({
+  CanvasRenderer: {},
 }))
 
 import CostDashboard from '@/views/CostDashboard.vue'

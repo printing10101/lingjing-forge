@@ -96,7 +96,7 @@
             {{ t('splashScreen.appSubtitle') }}
           </p>
           <p class="app-version-text">
-            V4 · v{{ version }}
+            v{{ version }}
           </p>
         </div>
 

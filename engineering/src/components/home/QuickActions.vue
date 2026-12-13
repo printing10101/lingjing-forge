@@ -61,11 +61,12 @@ const { t } = useI18n()
   justify-content: center;
   gap: 8px;
   height: 46px;
-  border-radius: var(--radius-md) !important;
-  font-size: 0.875rem;
+  border-radius: var(--radius-lg) !important;
+  font-size: 0.82rem;
   font-weight: 500;
-  border: 1px solid var(--bg-200) !important;
-  background: var(--bg-0) !important;
+  border: 1px solid var(--glass-hairline) !important;
+  background: var(--glass-bg-elevated) !important;
+  backdrop-filter: var(--glass-blur);
   color: var(--text-primary) !important;
   transition: all var(--transition-fast);
 }

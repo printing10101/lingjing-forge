@@ -7,6 +7,25 @@
         <p>{{ t('processPlanning.routePage.pageSubtitle') }}</p>
       </div>
       <div class="page-header__actions">
+        <!-- iOS 27 胶囊分段：三栏编程工作台 / 工艺路线库 -->
+        <div class="view-segmented">
+          <button
+            type="button"
+            class="seg-btn"
+            :class="{ active: viewMode === 'workbench' }"
+            @click="viewMode = 'workbench'"
+          >
+            编程工作台
+          </button>
+          <button
+            type="button"
+            class="seg-btn"
+            :class="{ active: viewMode === 'library' }"
+            @click="viewMode = 'library'"
+          >
+            工艺路线库
+          </button>
+        </div>
         <el-button
           type="primary"
           size="small"
@@ -20,11 +39,20 @@
       </div>
     </div>
 
-    <ProcessPlanningFilters
-      v-model:search-keyword="searchKeyword"
-      v-model:filter-type="filterType"
-      v-model:filter-status="filterStatus"
+    <!-- 默认视图：iOS 27 三栏一体化编程工作台 -->
+    <ProgrammingWorkbench
+      v-if="viewMode === 'workbench'"
+      :routes="routeList"
+      :selected-route-id="workbenchRouteId"
+      @select-route="workbenchRouteId = $event"
     />
+
+    <template v-else>
+      <ProcessPlanningFilters
+        v-model:search-keyword="searchKeyword"
+        v-model:filter-type="filterType"
+        v-model:filter-status="filterStatus"
+      />
 
     <!-- 工艺路线卡片列表 -->
     <div
@@ -80,6 +108,7 @@
       :route="selectedRoute"
       @close="closeDetail"
     />
+    </template>
   </div>
 </template>
 
@@ -94,10 +123,13 @@ import {
 import ProcessPlanningFilters from '@/components/process_planning/ProcessPlanningFilters.vue'
 import ProcessRouteDetail from '@/components/process_planning/ProcessRouteDetail.vue'
 import ProcessRouteCard from '@/components/process_planning/ProcessRouteCard.vue'
+import ProgrammingWorkbench from '@/components/process_planning/ProgrammingWorkbench.vue'
 import http from '@/utils/http'
 import { API_CONFIG } from '@/config/api'
 
 const { t } = useI18n()
+const viewMode = ref<'workbench' | 'library'>('workbench')
+const workbenchRouteId = ref<number | null>(null)
 
 // 类型定义
 interface ProcessStep {
@@ -286,6 +318,39 @@ onMounted(() => {
   padding: var(--page-padding);
   max-width: var(--content-max-width);
   margin: 0 auto;
+}
+
+.page-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.view-segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-full);
+  background: var(--bg-100);
+  border: 1px solid var(--glass-hairline);
+}
+
+.seg-btn {
+  border: none;
+  background: transparent;
+  padding: 5px 14px;
+  border-radius: var(--radius-full);
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.seg-btn.active {
+  background: var(--bg-0);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-xs);
 }
 
 /* 卡片网格 */

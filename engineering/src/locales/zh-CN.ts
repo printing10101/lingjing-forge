@@ -96,7 +96,7 @@ export default {
     inputPlaceholder: "请输入",
   },
   app: {
-    title: "灵境制造 V4",
+    title: "灵境制造",
     defaultProjectName: "未命名工程",
     modified: "已修改",
     fileMenu: "文件",
@@ -130,7 +130,7 @@ export default {
     importVrmClick: "点击选择文件",
   },
   home: {
-    welcome: "欢迎使用灵境制造 V4",
+    welcome: "欢迎使用灵境制造",
     welcomeDesc:
       "AI驱动的智能制造平台，提供工具磨损预测、工艺参数优化与3D可视化功能",
     quickAccess: "快捷功能",
@@ -993,7 +993,7 @@ export default {
   },
   about: {
     pageTitle: "关于灵境制造",
-    productName: "灵境制造 V4",
+    productName: "灵境制造",
     version: "版本：2.5.0",
     versionLabel: "当前版本",
     checkUpdate: "检查更新",

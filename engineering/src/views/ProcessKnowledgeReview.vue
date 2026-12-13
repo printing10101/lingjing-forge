@@ -1,5 +1,29 @@
 <template>
   <main class="knowledge-review">
+    <div class="subview-tabs" role="tablist" aria-label="知识治理子视图">
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="activePanel === 'knowledge'"
+        :class="{ 'tab-active': activePanel === 'knowledge' }"
+        @click="activePanel = 'knowledge'"
+      >
+        工艺知识审核
+      </button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="activePanel === 'ontology'"
+        :class="{ 'tab-active': activePanel === 'ontology' }"
+        @click="activePanel = 'ontology'"
+      >
+        动态本体与国标审计
+      </button>
+    </div>
+
+    <OntologyGovernancePanel v-if="activePanel === 'ontology'" />
+
+    <template v-else>
     <header class="page-heading">
       <div>
         <h1>工艺知识审核</h1>
@@ -428,11 +452,13 @@
         <p>待审核资料不会进入正式工艺推荐。</p>
       </section>
     </div>
+    </template>
   </main>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
+import OntologyGovernancePanel from "@/components/knowledge/OntologyGovernancePanel.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useProcessReview } from "@/composables/useProcessReview";
 import {
@@ -448,6 +474,7 @@ import type {
 } from "@/api/processKnowledge";
 
 const auth = useAuthStore();
+const activePanel = ref<"knowledge" | "ontology">("knowledge");
 const canReview = computed(
   () =>
     auth.isAuthenticated &&
@@ -564,6 +591,16 @@ onMounted(reload);
 .knowledge-review {
   padding: 28px;
   color: var(--text-primary, #213247);
+}
+.subview-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.subview-tabs button.tab-active {
+  background: #2465b8;
+  color: #fff;
+  border-color: #2465b8;
 }
 .page-heading,
 .actions {

@@ -56,6 +56,7 @@
 <script setup lang="ts">
 import {
   computed,
+  defineAsyncComponent,
   onMounted,
   onBeforeUnmount,
   inject,
@@ -68,15 +69,24 @@ import { useI18n } from "vue-i18n";
 import { useVersionStore } from "@/stores/version";
 import { useProjectStore } from "@/stores/project";
 import { useAuthStore } from "@/stores/auth";
-import StepImportDialog from "@/components/step_import/StepImportDialog.vue";
-import DxfImportDialog from "@/components/dxf_import/DxfImportDialog.vue";
-import ErrorConflictDialog from "@/components/ErrorConflictDialog.vue";
-import BackendStartupDialog from "@/components/BackendStartupDialog.vue";
 import SplashScreen from "@/components/SplashScreen.vue";
 import AppLayout from "@/components/AppLayout.vue";
 import Tour from "@/components/Onboarding/Tour.vue";
 import type { TourStep } from "@/components/Onboarding/Tour.vue";
 import AppFileDialogs from "@/components/AppFileDialogs.vue";
+
+const StepImportDialog = defineAsyncComponent(
+  async () => (await import("@/components/step_import/StepImportDialog.vue")).default,
+);
+const DxfImportDialog = defineAsyncComponent(
+  async () => (await import("@/components/dxf_import/DxfImportDialog.vue")).default,
+);
+const ErrorConflictDialog = defineAsyncComponent(
+  async () => (await import("@/components/ErrorConflictDialog.vue")).default,
+);
+const BackendStartupDialog = defineAsyncComponent(
+  async () => (await import("@/components/BackendStartupDialog.vue")).default,
+);
 import { useBackendStatus } from "@/composables/useBackendStatus";
 import { isTauriEnv } from "@/utils/environment";
 import { Loading } from "@element-plus/icons-vue";

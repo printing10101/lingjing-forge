@@ -1,48 +1,48 @@
 /* ==========================================================================
-   灵境制造 - Apple 风格米白主题 (Design Tokens)
-   基底：米白暖色调（cream / off-white）+ Apple HIG 交互语言
-   强调色：Apple 蓝 #007AFF
+   灵境制造 - iOS 27 Liquid Glass × 精密工业工作站主题 (Design Tokens)
+   基底：冷灰极简画布 + 液态玻璃浮层 + 精密高对比工程语义
+   强调色：Apple System Blue #0A84FF
    ========================================================================== */
 
 :root {
   /* ===== PRIMITIVE PALETTE ===== */
 
-  /* brand — Apple Blue */
-  --brand-50: #eaf4ff;
-  --brand-100: #d3e9ff;
-  --brand-200: #a6d3ff;
-  --brand-300: #6fb7ff;
-  --brand-400: #3a9bff;
-  --brand-500: #007aff;
-  --brand-600: #0066d6;
-  --brand-700: #0051ac;
-  --brand-800: #003c80;
-  --brand-900: #00295a;
+  /* brand — Apple System Blue */
+  --brand-50: #eef6ff;
+  --brand-100: #d8ebff;
+  --brand-200: #b2d7ff;
+  --brand-300: #7cbaff;
+  --brand-400: #3d9bff;
+  --brand-500: #0a84ff;
+  --brand-600: #006be6;
+  --brand-700: #0055bd;
+  --brand-800: #004091;
+  --brand-900: #002b66;
 
-  /* background — 米白暖色中性阶（cream neutrals） */
-  --bg-0: #ffffff;          /* 纯白 — 卡片/浮层表面 */
-  --bg-50: #fbf9f4;         /* 米白 — 页面主背景 */
-  --bg-100: #f4f0e7;        /* 米白浅 — 次级面板/内嵌区 */
-  --bg-200: #ece5d8;        /* 米白中 — hover / 细分隔线 */
-  --bg-300: #dfd7c7;        /* 米白深 — 可见边框 */
-  --bg-400: #c6bda6;        /* 暖灰 — 滚动条/禁用态 */
-  --bg-500: #a69c84;        /* 暖灰中 — 次级图标 */
-  --bg-600: #7f7661;        /* 暖灰深 */
-  --bg-700: #5b5444;        /* 深暖褐 */
-  --bg-800: #3b362b;        /* 近黑暖褐 */
-  --bg-900: #211e17;        /* 纯黑暖褐 */
+  /* background — 冷灰精密中性阶（cool slate neutrals） */
+  --bg-0: #ffffff;          /* 纯白 — 精密面板/浮层表面 */
+  --bg-50: #f3f5f8;         /* 冷灰 — 页面主画布 */
+  --bg-100: #eaedf2;        /* 冷灰浅 — 次级面板/内嵌区 */
+  --bg-200: #e1e5ec;        /* 冷灰中 — hover / 细分隔线 */
+  --bg-300: #d2d8e2;        /* 冷灰深 — 1px 精密边框 */
+  --bg-400: #b6bfce;        /* 银灰 — 滚动条/禁用态 */
+  --bg-500: #8e98aa;        /* 钛灰中 — 次级图标 */
+  --bg-600: #667085;        /* 钛灰深 */
+  --bg-700: #475467;        /* 深石板灰 */
+  --bg-800: #1d2939;        /* 近黑石板 */
+  --bg-900: #0e1116;        /* 曜石黑 */
 
-  /* text — 暖色灰阶文本（Apple HIG label colors 暖化） */
-  --text-50: #faf8f2;
-  --text-100: #f0ede4;
-  --text-200: #e1dacb;
-  --text-300: #cfc6b1;
-  --text-400: #b3aa92;
-  --text-500: #8f8670;
-  --text-600: #6a624f;
-  --text-700: #4a4435;
-  --text-800: #2e2a20;      /* 主文本 — 暖近黑 */
-  --text-900: #1a1812;
+  /* text — 精密冷灰阶文本 */
+  --text-50: #f9fafb;
+  --text-100: #f2f4f7;
+  --text-200: #e4e7ec;
+  --text-300: #cfd5df;
+  --text-400: #98a2b3;
+  --text-500: #667085;
+  --text-600: #475467;
+  --text-700: #344054;
+  --text-800: #111827;      /* 主文本 — 精密近黑 */
+  --text-900: #030712;
 
   /* ===== SEMANTIC ROLES ===== */
   --bg-primary: var(--bg-50);
@@ -57,24 +57,31 @@
   --border-medium: var(--bg-400);
   --border-dark: var(--bg-500);
 
-  /* accent = Apple blue */
+  /* Liquid Glass 液态玻璃浮层（iOS 27 核心材质） */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-bg-elevated: rgba(255, 255, 255, 0.86);
+  --glass-border: rgba(255, 255, 255, 0.65);
+  --glass-hairline: rgba(17, 24, 39, 0.08);
+  --glass-blur: blur(24px) saturate(180%);
+
+  /* accent = Apple System Blue */
   --accent-primary: var(--brand-500);
   --accent-hover: var(--brand-600);
   --accent-light: var(--brand-100);
 
-  /* state colors — Apple HIG */
-  --success: #34c759;
-  --success-bg: #e9f7ee;
-  --success-dark: #248a3d;
-  --warning: #ff9500;
-  --warning-bg: #fff3e2;
-  --warning-dark: #d66d00;
-  --warning-light: #f9a825;
+  /* state colors — Apple HIG High-Contrast */
+  --success: #28cd41;
+  --success-bg: rgba(40, 205, 65, 0.11);
+  --success-dark: #1d9a31;
+  --warning: #ff9f0a;
+  --warning-bg: rgba(255, 159, 10, 0.12);
+  --warning-dark: #c97700;
+  --warning-light: #ffb340;
   --error: #ff3b30;
-  --error-bg: #fdebea;
+  --error-bg: rgba(255, 59, 48, 0.11);
   --error-dark: #d70015;
-  --info: #007aff;
-  --info-bg: #eaf4ff;
+  --info: #0a84ff;
+  --info-bg: rgba(10, 132, 255, 0.1);
 
   /* state aliases (组件兼容层 — 统一使用 --state-* 命名) */
   --state-success: var(--success);
@@ -123,24 +130,24 @@
   --bg-3d-scene: #1a1a2e;
 
   /* overlay (modal/dialog 遮罩层) */
-  --bg-overlay: rgba(46, 42, 32, 0.4);
-  --bg-overlay-strong: rgba(46, 42, 32, 0.55);
+  --bg-overlay: rgba(15, 23, 42, 0.36);
+  --bg-overlay-strong: rgba(15, 23, 42, 0.52);
 
   /* accent border (品牌色半透明边框) */
-  --accent-border: rgba(0, 122, 255, 0.28);
+  --accent-border: rgba(10, 132, 255, 0.28);
 
-  /* header (sticky header 毛玻璃半透明背景 — 配合 backdrop-filter) */
-  --bg-header: rgba(251, 249, 244, 0.72);
+  /* header (sticky header 液态玻璃半透明背景 — 配合 backdrop-filter) */
+  --bg-header: rgba(243, 245, 248, 0.72);
 
   /* 3D viewer overlay (3D 场景内浮动信息标签背景) */
-  --bg-3d-overlay: rgba(15, 27, 51, 0.7);
+  --bg-3d-overlay: rgba(15, 27, 51, 0.72);
 
   /* overlay variants (轻量遮罩 — 用于卡片悬浮层、下拉遮罩等) */
-  --bg-overlay-light: rgba(46, 42, 32, 0.25);
+  --bg-overlay-light: rgba(15, 23, 42, 0.2);
   --bg-overlay-white: rgba(255, 255, 255, 0.85);
 
   /* accent tint (品牌色极淡背景 — 用于行 hover、tag bg 等) */
-  --accent-tint: rgba(0, 122, 255, 0.07);
+  --accent-tint: rgba(10, 132, 255, 0.08);
 
   /* white text opacity variants (用于彩色/渐变背景上的白色文字) */
   --text-white-90: rgba(255, 255, 255, 0.9);
@@ -167,8 +174,8 @@
   --gradient-purple: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   --gradient-heatmap: linear-gradient(to bottom, #C76B6B, #D4A857, #67A67A, #4A90D9);
 
-  /* splash screen (品牌启动页 — 米白暖色极简) */
-  --splash-bg-gradient: linear-gradient(135deg, #fbf9f4 0%, #f1ece2 50%, #fbf9f4 100%);
+  /* splash screen (品牌启动页 — 冷灰极简) */
+  --splash-bg-gradient: linear-gradient(135deg, #f3f5f8 0%, #eaedf2 50%, #f3f5f8 100%);
   --splash-accent: #007aff;
   --splash-accent-dark: #0066d6;
   --splash-accent-gradient: linear-gradient(135deg, #007aff 0%, #4da8ff 50%, #00b8ff 100%);
@@ -224,11 +231,11 @@
   --shadow-inset: inset 0 1px 3px rgba(46, 42, 32, 0.08);
   --shadow-text: 0 1px 2px rgba(46, 42, 32, 0.3);
 
-  /* LAYOUT */
-  --sidebar-width: 248px;
-  --header-height: 60px;
-  --page-padding: 28px;
-  --content-max-width: 1280px;
+  /* LAYOUT — 紧凑精密侧栏与工作区 */
+  --sidebar-width: 224px;
+  --header-height: 54px;
+  --page-padding: 24px;
+  --content-max-width: 1360px;
 
   /* TRANSITIONS — Apple 微弹性曲线 */
   --transition-fast: 0.16s cubic-bezier(0.25, 0.1, 0.25, 1);
@@ -329,17 +336,29 @@ body {
   --el-button-hover-text-color: var(--accent-primary);
 }
 
-/* --- 卡片：白底 + 大圆角 + 柔和阴影 --- */
+/* --- 卡片：精密白底 + 1px 微边框 + 克制阴影 --- */
 .el-card {
-  --el-card-border-color: var(--bg-200);
+  --el-card-border-color: var(--bg-300);
   --el-card-bg-color: var(--bg-card);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
   border: 1px solid var(--bg-200);
-  transition: box-shadow var(--transition-normal), transform var(--transition-normal);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 .el-card:hover {
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-sm);
+  border-color: var(--bg-300);
+}
+
+/* 工程等宽数字 & 液态玻璃工具类 */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+.liquid-glass {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-hairline);
 }
 
 /* --- 输入框 --- */

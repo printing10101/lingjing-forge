@@ -98,7 +98,7 @@ export default {
   },
   // Experience (Data Flywheel)
   app: {
-    title: "Lingjing Manufacturing V4",
+    title: "Lingjing Manufacturing",
     defaultProjectName: "Untitled Project",
     modified: "Modified",
     fileMenu: "File",
@@ -133,7 +133,7 @@ export default {
     importVrmClick: "click to select",
   },
   home: {
-    welcome: "Welcome to Lingjing Manufacturing V4",
+    welcome: "Welcome to Lingjing Manufacturing",
     welcomeDesc:
       "AI-powered intelligent manufacturing platform providing tool wear prediction, process parameter optimization, and 3D visualization",
     systemStatus: "System Status",
@@ -1013,7 +1013,7 @@ export default {
   },
   about: {
     pageTitle: "About Lingjing Manufacturing",
-    productName: "Lingjing Manufacturing V4",
+    productName: "Lingjing Manufacturing",
     version: "Version: 2.5.0",
     versionLabel: "Current Version",
     checkUpdate: "Check for Updates",

@@ -1,7 +1,7 @@
 {
   "name": "lingjing-v4",
   "version": "2.8.0",
-  "description": "灵境制造 V4 - AI驱动的3D建模与工艺规划系统",
+  "description": "灵境制造 - AI驱动的3D建模与工艺规划系统",
   "private": true,
   "packageManager": "pnpm@9.15.9",
   "engines": {
@@ -87,7 +87,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/printing10101/Virtual-Realm-Manufacturing.git"
+    "url": "git+https://github.com/printing10101/lingjing-forge.git"
   },
   "keywords": [
     "manufacturing",
@@ -119,7 +119,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "bugs": {
-    "url": "https://github.com/printing10101/Virtual-Realm-Manufacturing/issues"
+    "url": "https://github.com/printing10101/lingjing-forge/issues"
   },
-  "homepage": "https://github.com/printing10101/Virtual-Realm-Manufacturing#readme"
+  "homepage": "https://github.com/printing10101/lingjing-forge#readme"
 }

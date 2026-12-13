@@ -55,6 +55,51 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+export interface PrimaryNavItem {
+  path: string;
+  label: string;
+  icon: Component;
+  /** 匹配高亮的前缀列表（聚合多页时高亮当前主工作区） */
+  matchPrefixes?: string[];
+  badge?: string;
+}
+
+/**
+ * 精简主工作流导航（iOS 27 默认视图：5 个核心工作区）
+ * 将 27 个底层模块入口收敛为一条清晰制造主线；完整 27 项仍可通过顶部 ⌘K 搜索或底部「专家模式」直达。
+ */
+export const primaryWorkflowItems: PrimaryNavItem[] = [
+  {
+    path: "/",
+    label: "制造台",
+    icon: DataLine,
+  },
+  {
+    path: "/process-planning",
+    label: "工艺与编程",
+    icon: SetUp,
+    matchPrefixes: ["/process-planning", "/nl-modeling", "/toolpath-editor", "/dialect-manager", "/process-understanding", "/rule-editor"],
+  },
+  {
+    path: "/simulation",
+    label: "物理校验",
+    icon: View,
+    badge: "硬闸",
+  },
+  {
+    path: "/equipment-monitor",
+    label: "车间与下发",
+    icon: Monitor,
+    matchPrefixes: ["/equipment-monitor", "/task-board", "/quality-inspection", "/approval-dashboard", "/workflow-panel"],
+  },
+  {
+    path: "/material-management",
+    label: "工艺资产",
+    icon: Folder,
+    matchPrefixes: ["/material-management", "/template-market", "/flywheel-dashboard", "/process-knowledge-review"],
+  },
+];
+
 export const navGroups: NavGroup[] = [
   {
     labelKey: "nav.groups.core",

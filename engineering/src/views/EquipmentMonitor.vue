@@ -35,6 +35,9 @@
       @repair="handleRepair"
     />
 
+    <!-- 无编码器力场重构与逐齿跳动诊断（赛题三核心物理诊断演示面板） -->
+    <ForceFieldRunoutPanel />
+
     <!-- 设备参数设置弹窗 -->
     <EquipmentSettingsDialog
       v-model:visible="settingsDialogVisible"
@@ -68,6 +71,7 @@ import http from "@/utils/http";
 import { API_CONFIG } from "@/config/api";
 import EquipmentStatsCards from "@/components/equipment/EquipmentStatsCards.vue";
 import EquipmentDeviceTable from "@/components/equipment/EquipmentDeviceTable.vue";
+import ForceFieldRunoutPanel from "@/components/equipment/ForceFieldRunoutPanel.vue";
 import EquipmentSettingsDialog from "@/components/equipment/EquipmentSettingsDialog.vue";
 import EquipmentDetailDialog from "@/components/equipment/EquipmentDetailDialog.vue";
 

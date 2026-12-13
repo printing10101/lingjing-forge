@@ -98,11 +98,7 @@ function onStop() {
 }
 
 function onSkip() {
-  // 跳过等待：停止后端并关闭对话框，让用户能进入主界面
-  // stop 失败时记录便于排查，但不阻塞对话框关闭（用户已明确要求跳过）
-  stop().catch((e: unknown) => {
-    console.warn('[BackendStartupDialog] stop backend on skip failed:', e)
-  })
+  // 跳过等待仅收起弹窗，让后端继续在后台完成启动，绝不终止后端进程
   visible.value = false
 }
 </script>

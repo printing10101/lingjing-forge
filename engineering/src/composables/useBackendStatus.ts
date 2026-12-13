@@ -217,6 +217,18 @@ export function useBackendStatus(): UseBackendStatusReturn {
         // 监听器注册失败会导致后续状态丢失，必须记录以便排查
         console.error('[useBackendStatus] listener setup failed:', e)
       }
+
+      // 兜底同步：避免 refresh() 与 sidecar://state 事件之间极短竞态导致界面停留在 starting
+      if (_state?.status === 'starting' || _state?.status === 'idle') {
+        const pollTimer = setInterval(async () => {
+          if (!_state || (_state.status !== 'starting' && _state.status !== 'idle')) {
+            clearInterval(pollTimer)
+            return
+          }
+          await refresh()
+        }, 1500)
+        _unlisten.push(() => clearInterval(pollTimer))
+      }
     })
   }
 

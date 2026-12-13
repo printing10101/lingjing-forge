@@ -3,6 +3,28 @@
     <!-- 全局快速搜索：页面导航 + 工程文件快捷操作（Ctrl/Cmd+K 聚焦） -->
     <HeaderSearch @file-command="handleFileCommand" />
     <div class="header-actions">
+      <!-- 产品身份核心胶囊：本地主权 + DNC 物理硬闸 -->
+      <button
+        type="button"
+        class="status-pill status-pill--sovereign"
+        title="推理与工艺数据全程本地运行，点击查看主权设置"
+        @click="router.push('/settings')"
+      >
+        <span class="status-pill__dot" />
+        <span>本地主权 · 零出厂</span>
+      </button>
+      <button
+        type="button"
+        class="status-pill status-pill--gate"
+        title="体素仿真校验未通过禁止 DNC 下发，点击进入物理校验"
+        @click="router.push('/simulation')"
+      >
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        </svg>
+        <span>DNC 硬闸已开启</span>
+      </button>
+
       <el-tooltip :content="t('appLayout.refresh')" placement="bottom">
         <button class="header-btn" @click="emit('refresh')">
           <el-icon :size="18">
@@ -347,14 +369,56 @@ function handleHelpCommand(cmd: string) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background-color: var(--bg-header);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border-light);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--glass-hairline);
   position: sticky;
   top: 0;
   z-index: 50;
   flex-shrink: 0;
   gap: 16px;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--glass-hairline);
+  background: var(--bg-0);
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.status-pill:hover {
+  border-color: var(--accent-border);
+  transform: translateY(-0.5px);
+}
+
+.status-pill__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--success);
+}
+
+.status-pill--gate {
+  background: var(--success-bg);
+  border-color: rgba(40, 205, 65, 0.25);
+  color: var(--success-dark);
+}
+
+@media (max-width: 1080px) {
+  .status-pill {
+    display: none;
+  }
 }
 
 .header-actions {
