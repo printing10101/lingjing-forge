@@ -1,98 +1,125 @@
-# 灵境制造（Lingjing Manufacturing）
+# Lingjing Manufacturing (灵境制造)
 
-灵境制造：**桌面级制造物理 AI**。AI 全流程生成「图纸 → 3D 模型 → 工艺规划 → NC 代码」，体素仿真强制校验、DNC 下发硬闸兜底；推理与数据全程本地，工艺资产不出厂。
+[![CI](https://github.com/printing10101/lingjing-forge/actions/workflows/ci.yml/badge.svg)](https://github.com/printing10101/lingjing-forge/actions/workflows/ci.yml)
+[![Health Check](https://github.com/printing10101/lingjing-forge/actions/workflows/health-check.yml/badge.svg)](https://github.com/printing10101/lingjing-forge/actions/workflows/health-check.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/Version-2.8.0-informational.svg)](VERSION)
 
-**图纸进，代码出**——每一行 G 代码都经过物理校验才上机，每一份数据都留在你自己的电脑里。内置本地/云可插拔 LLM 网关、LNN（液态神经网络）铣削颤振预测、刀具磨损预测与 RAG 工艺知识库。
+**English** | [简体中文](README_CN.md)
 
-技术栈：Tauri (Rust) + Vue3 + Python/FastAPI | 开源协议：Apache-2.0
+**Local-First Desktop Physical AI for CNC Manufacturing**: end-to-end **Engineering Drawing (DXF/STEP) → 3D Reconstruction → Process Planning → Voxel Simulation Hard Gate → NC Code Generation → DNC Dispatch**.
+
+> **Drawings in, verified G-code out.** Every generated NC program must pass deterministic physical & voxel-cutting verification before reaching a machine—and all models, process knowledge, and shop-floor data stay 100% on your own computer.
+
+Built with **Tauri 2 (Rust) + Rust Compute Core (PyO3) + Vue 3 + Python/FastAPI + ONNX Runtime**.
 
 ---
 
-## 快速开始
+## System Architecture
 
-> 支持三种安装方式，按你的场景任选其一。
+```mermaid
+flowchart LR
+    A["Engineering Drawing\n(DXF / STEP / NL2CAD)"] --> B["3D Reconstruction &\nFeature Recognition"]
+    B --> C["Process Planning\n(Setup · Tooling · Cutting Params)"]
+    C --> D["2.5D Toolpath &\nNC Post-Processors\n(9 Built-in + YAML Dialects)"]
+    D --> E{"Hard Verification Gate\n(Rust Voxel Sim +\nKinematics K001-K009)"}
+    E -- "Collision / Undercut / Violation" --> C
+    E -- "Verified Safe" --> F["DNC Dispatch\n(MTConnect / OPC UA / MES)"]
 
-### 方式一：桌面端（Windows 推荐）
-
-1. 前往 [GitHub Releases](https://github.com/printing10101/Virtual-Realm-Manufacturing/releases) 下载最新安装包（`lingjing_<版本>_x64-setup.exe`）。
-2. 双击安装，启动即用 —— 安装包已内置 Python 后端，无需预装任何环境。
-
-> 中国大陆下载加速镜像见 [国内部署指南](docs/国内部署指南.md)。
-
-### 方式二：服务端一键安装（Linux / macOS / WSL2）
-
-零前置依赖（仅 git），脚本自动安装 Python 3.12 与全部依赖，**无需 sudo**：
-
-```bash
-# 官方源
-curl -fsSL https://raw.githubusercontent.com/printing10101/Virtual-Realm-Manufacturing/main/deploy/install.sh | bash
-
-# 中国大陆（GitHub 代理 + 阿里云 PyPI 加速）
-LINGJING_CN=1 curl -fsSL https://raw.githubusercontent.com/printing10101/Virtual-Realm-Manufacturing/main/deploy/install.sh | bash
+    G["Local AI Core\n(LNN/LTC Chatter & Wear ·\nLocal LLM Gateway · Hybrid RAG)"] -. "Physics-Guided Assist" .-> C
+    G -. "Chatter / Wear Forecast" .-> E
 ```
 
-安装完成后：
+---
+
+## Core Capabilities
+
+| Domain | Capabilities |
+| :--- | :--- |
+| **Drawing & CAD** | DXF / STEP parsing, 3D reconstruction, parametric geometry, and natural-language CAD (`NL2CAD`) |
+| **Process Planning** | Automatic feature recognition (holes, pockets, slots, faces), setup & operation sequencing, cutting parameter recommendations |
+| **NC Post-Processing** | 9 built-in CNC post-processors + YAML dialect packs (Fanuc, Siemens, Heidenhain, Mitsubishi, Fagor, GSK, HNC, KND, xmachine) |
+| **Hard Physical Verification** | Rust-accelerated (`compute-core` via PyO3) voxel cutting simulation, multi-tool switching checks, undercut/missed-cut completion gate, and kinematic safety validation (`K001–K009`) |
+| **Local Physical AI** | Liquid Neural Network (`LNN/LTC`) milling chatter & tool-wear prediction via ONNX Runtime, pluggable local/cloud LLM gateway (Ollama, LM Studio, `llama.cpp`, vLLM), and hybrid RAG process knowledge base |
+| **Shop-Floor & Agent Integration** | Optional MTConnect / OPC UA machine telemetry, MES/ERP adapters, and `mcp_server` (FastMCP) exposing 26 manufacturing tools |
+
+---
+
+## Quick Start
+
+> Choose the deployment option that fits your environment.
+
+### Option 1: Desktop App (Recommended for Windows)
+
+1. Download the installer (`lingjing_<version>_x64-setup.exe`) from [GitHub Releases](https://github.com/printing10101/lingjing-forge/releases) (or build locally from `engineering/` with Tauri).
+2. Run the installer—the Python FastAPI backend is bundled as a managed Tauri sidecar with no manual environment setup required.
+
+### Option 2: One-Line Server Install (Linux / macOS / WSL2)
+
+Zero prerequisites beyond `git`, no `sudo` required:
 
 ```bash
-source ~/.bashrc        # 刷新 PATH
-lingjing doctor         # 自检安装状态
-lingjing start          # 启动服务 → http://localhost:8765
+# Official source
+curl -fsSL https://raw.githubusercontent.com/printing10101/lingjing-forge/main/deploy/install.sh | bash
+
+# China mainland mirror (GitHub proxy + Aliyun PyPI)
+LINGJING_CN=1 curl -fsSL https://raw.githubusercontent.com/printing10101/lingjing-forge/main/deploy/install.sh | bash
 ```
 
-其他命令：`lingjing stop` / `restart` / `status` / `update` / `uninstall`
-
-> 完整参数与说明见 [安装指南](docs/user-guide/安装指南.md)。
-
-### 方式三：Docker（服务器 / 工厂部署）
+After installation:
 
 ```bash
-# 轻量单机版（SQLite，无需外部数据库）
+source ~/.bashrc        # Refresh PATH
+lingjing doctor         # Verify installation health
+lingjing start          # Start server -> http://localhost:8765
+```
+
+Management commands: `lingjing stop` / `restart` / `status` / `update` / `uninstall`.
+
+### Option 3: Docker (Server / Factory Deployment)
+
+```bash
+# Lightweight single-node (SQLite, no external DB required)
 cp .env.sqlite.example .env.sqlite
 docker compose -f docker-compose-sqlite.yml --env-file .env.sqlite up -d
 
-# 完整版（PostgreSQL + Redis + TDengine + 监控）
-cp .env.example .env    # 编辑填入密码与密钥
+# Full stack (PostgreSQL + Redis + TDengine + monitoring)
+cp .env.example .env    # Configure passwords and keys
 docker compose --profile full up -d
 ```
 
-> 国内镜像源与离线部署见 [国内部署指南](docs/国内部署指南.md)。
+---
+
+## Platform Support
+
+| Platform | Recommended Mode | Notes |
+| :--- | :--- | :--- |
+| **Windows 10 / 11** | Desktop Installer | Out-of-the-box, no WSL/Docker required |
+| **Linux Server** | One-Line Script or Docker | Full Docker profile recommended for production |
+| **macOS** | Desktop / One-Line Script | Some models fall back to CPU on Apple Silicon |
+| **WSL2** | One-Line Script | Same workflow as Linux |
 
 ---
 
-## 平台支持
+## Documentation
 
-| 平台 | 推荐方式 | 说明 |
-|---|---|---|
-| Windows 10/11 | 桌面安装包 | 开箱即用，无需 WSL/Docker |
-| Linux 服务器 | 一键脚本 或 Docker | 生产环境建议 Docker 完整版 |
-| macOS | 桌面安装包 / 一键脚本 | 桌面包 M 系列部分模型无 MPS 后端 |
-| WSL2 | 一键脚本 | 与 Linux 一致 |
+- [Project Overview & Architecture](PROJECT_OVERVIEW.md)
+- [Installation Guide (中文)](docs/user-guide/安装指南.md)
+- [China Mirror & Offline Deployment (中文)](docs/国内部署指南.md)
+- [Quick Start Tutorial (中文)](docs/user-guide/快速入门.md)
+- [Safety Guidelines (中文)](docs/user-guide/安全须知.md)
+- [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 ---
 
-## 核心能力
+## Datasets & Citation
 
-- **图纸解析**：DXF / STEP 导入 → 三维重建
-- **工艺规划**：自动识别孔/槽/面特征，生成加工工艺
-- **NC 代码**：9 种内置后处理器 + YAML 方言包（Fanuc / Siemens / Heidenhain 等）
-- **AI 预测**：LNN/LTC 铣削颤振预测、刀具磨损预测（本地推理，数据不出设备）
-- **智能交互**：NL2CAD 自然语言建模、RAG 工艺知识库问答
-- **车间集成**：OPC UA 机床数据采集、MES/ERP 对接（可选）
+Large experimental datasets are excluded from git to keep the repository lightweight:
+- `phm2010_bundle_high_resolution.csv` (12 MB) — public PHM2010 dataset available from official sources.
+- `nuaa_orthogonal_bundle_high_resolution.csv` (56 MB) — refer to the corresponding paper or open an Issue.
 
-## 文档
+If you use Lingjing Manufacturing in academic or industrial work, please cite it using [CITATION.cff](CITATION.cff).
 
-- [安装指南](docs/user-guide/安装指南.md)
-- [国内部署指南](docs/国内部署指南.md)
-- [快速入门](docs/user-guide/快速入门.md)
-- [安全须知](docs/user-guide/安全须知.md)
-- [项目概览](PROJECT_OVERVIEW.md)
+## License
 
-## 参与贡献
-
-见 [贡献指南](CONTRIBUTING.md)。版本一致性由 `scripts/version_sync.py` 保障（CI 门禁）。
-
-## Datasets
-
-大型数据集不随仓库分发（减小体积）：
-- `research/datasets/uniwear/uniwear/nuaa_orthogonal_bundle_high_resolution.csv`（56MB）与 `phm2010_bundle_high_resolution.csv`（12MB）已移出版本库，PHM2010 为公开数据集可从官方渠道获取；uniwear 数据请参考论文说明或联系作者。
-- 其余小型数据与实验代码仍在库内。
+[Apache-2.0](LICENSE)
