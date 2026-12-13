@@ -161,6 +161,48 @@ def get_dispatch_block_reason(
         content = Path(program_path).read_bytes() if program_bytes is None else program_bytes
     except OSError:
         return "无法读取待下发程序。建议操作：检查文件并重新执行阶段 7 校验。"
-    if hashlib.sha256(content).hexdigest() != latest.source_gcode_sha256:
+    actual_sha256 = hashlib.sha256(content).hexdigest()
+    if actual_sha256 != latest.source_gcode_sha256:
         return "NC 程序内容已变更，与校验指纹不一致。建议操作：重新执行阶段 7 校验与审核后再下发。"
+
+    _audit_validated_dispatch(
+        program_path=program_path,
+        machine_id=machine_id,
+        task_id=latest.task_id,
+        program_sha256=actual_sha256,
+        content_bytes=content,
+    )
     return None
+
+
+def _audit_validated_dispatch(
+    *,
+    program_path: str,
+    machine_id: str | None,
+    task_id: str,
+    program_sha256: str,
+    content_bytes: bytes,
+) -> None:
+    """将合规放行的 NC 下发同样写入哈希链审计日志，关联血缘质量码与程序指纹。"""
+    try:
+        from app.audit.audit_log import get_audit_log
+        from app.audit.chain import OperationStatus
+        from app.core.provenance import extract_provenance_id
+
+        text = content_bytes.decode("utf-8", errors="ignore")
+        provenance_id = extract_provenance_id(text)
+        get_audit_log().log_security_event(
+            event_type="dnc_validated_nc_dispatch",
+            operation_status=OperationStatus.SUCCESS,
+            input_parameters={
+                "program_path": program_path,
+                "program_sha256": program_sha256,
+            },
+            metadata={
+                "machine_id": machine_id,
+                "cam_task_id": task_id,
+                "provenance_id": provenance_id,
+            },
+        )
+    except Exception as exc:  # noqa: BLE001 - 审计落盘异常记录警告，不阻塞已通过阶段 7 硬闸的放行
+        logger.warning("DNC 合规放行审计写入失败（已放行，建议核查日志目录权限）: %s", exc)

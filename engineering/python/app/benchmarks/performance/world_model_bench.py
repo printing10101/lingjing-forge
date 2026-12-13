@@ -30,29 +30,13 @@ from typing import Any
 
 import numpy as np
 
-from app.benchmarks.performance.thresholds import check_violations
+from app.benchmarks.performance.thresholds import check_violations, compute_percentiles as _percentiles
 from app.contracts.task import Artifact, TaskContext, TaskResult, TaskStatus
 
 logger = logging.getLogger(__name__)
 
 if __package__ in (None, ""):
     import _bootstrap  # noqa: F401  # 脚本直跑时引导 engineering/python 入 sys.path
-
-
-def _percentiles(times: list[float]) -> dict[str, float]:
-    """计算延迟分位数统计."""
-    if not times:
-        return {}
-    times_sorted = sorted(times)
-    n = len(times_sorted)
-    return {
-        "p50": round(times_sorted[int(n * 0.50)], 3),
-        "p95": round(times_sorted[min(int(n * 0.95), n - 1)], 3),
-        "p99": round(times_sorted[min(int(n * 0.99), n - 1)], 3),
-        "mean": round(sum(times_sorted) / n, 3),
-        "min": round(times_sorted[0], 3),
-        "max": round(times_sorted[-1], 3),
-    }
 
 
 class WorldModelPerfBenchmark:

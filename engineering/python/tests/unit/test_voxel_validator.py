@@ -298,3 +298,36 @@ class TestVoxelValidatorToolOverride:
         assert report.tool_type == "flat"
         assert report.tool_source == "actual"
         assert any("lightsaber" in w and "回退" in w for w in report.warnings)
+
+
+class TestVoxelValidatorKinematics:
+    """动力学与工时预演：加减速工时估算 + 高进给急转弯提示（不改变 passed 硬闸语义）。"""
+
+    @pytest.mark.unit
+    def test_cycle_time_and_distances_populated(self):
+        report = _validate(SAFE_GCODE)
+        assert report.passed is True
+        assert report.estimated_cycle_time_sec > 0
+        assert report.cutting_distance_mm > 0
+        assert report.rapid_distance_mm > 0
+        d = report.to_dict()
+        assert d["estimated_cycle_time_sec"] > 0
+        assert d["sharp_corner_count"] == 0
+        assert d["kinematic_warnings"] == []
+
+    @pytest.mark.unit
+    def test_high_feed_sharp_corner_emits_kinematic_warning(self):
+        sharp_gcode = """G90 G21 G17
+G00 X10 Y10 Z45
+G01 Z18 F1000
+G01 X30 Y10 F1200
+G01 X30 Y30 F1200
+G01 X10 Y30 F1200
+G00 Z45
+M30
+"""
+        report = _validate(sharp_gcode)
+        assert report.passed is True
+        assert report.sharp_corner_count >= 2
+        assert any("急转弯" in w for w in report.kinematic_warnings)
+        assert any("急转弯" in w for w in report.warnings)

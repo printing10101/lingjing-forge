@@ -136,6 +136,9 @@ class PipelineResult:
     # 自进化 M1：本次执行归属的 harness 快照 ID（trace 落盘，供 A/B 对照抽样）。
     # 空串表示未登记快照，属正常状态（未启用 M1 时恒为空）。
     harness_id: str = ""
+    # W2 全流程血缘质量码 + B2 否决案例召回计数
+    provenance_id: str = ""
+    rejection_warnings_used: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -156,6 +159,8 @@ class PipelineResult:
             "planning_prompt_version": self.planning_prompt_version,
             "memory_used": self.memory_used,
             "harness_id": self.harness_id,
+            "provenance_id": self.provenance_id,
+            "rejection_warnings_used": self.rejection_warnings_used,
         }
 
 
@@ -173,6 +178,8 @@ class AgentOrchestrator:
         max_repair_attempts: int | None = None,
         memory: OrchestratorMemory | bool | None = None,
         augmenter: KnowledgeAugmenter | None = None,
+        provenance_store: Any = None,
+        rejection_store: Any = None,
     ):
         self._trace_log_dir = trace_log_dir or os.path.join(os.getcwd(), "data", "traces")
         self._pipeline_history: list[PipelineResult] = []
@@ -189,6 +196,9 @@ class AgentOrchestrator:
         self._memory: OrchestratorMemory | None | bool = memory
         # 知识增强参数推荐（None=按环境变量懒初始化；测试可注入桩）
         self._augmenter: KnowledgeAugmenter | None = augmenter
+        # W2 全流程血缘 + B2 否决案例闭环（None=随 trace_log_dir 同级目录懒初始化；False=关闭）
+        self._provenance_store = provenance_store
+        self._rejection_store = rejection_store
         # LLM 诊断修复开关（白名单外安全错误交 LLM 提案，重验仍在 validate_safety）
         self._llm_repair_enabled = os.getenv("LNN_ORCHESTRATOR_LLM_REPAIR", "1").strip().lower() not in (
             "0",
@@ -289,11 +299,16 @@ class AgentOrchestrator:
         trace_id = f"trace_{uuid.uuid4().hex[:12]}"
         start_time = time.perf_counter()
 
+        from app.core.provenance import make_provenance_id
+
+        provenance_id = make_provenance_id(pipeline_id)
+
         result = PipelineResult(
             pipeline_id=pipeline_id,
             success=False,
             trace_id=trace_id,
             timestamp=time.time(),
+            provenance_id=provenance_id,
         )
         # 自进化 M1：在管线开始前钉住当前 harness 快照，使 trace 与失败案例
         # 都能归属到「哪一版配置产出的结果」；A/B 对照依赖这条归属。
@@ -315,6 +330,14 @@ class AgentOrchestrator:
             # 自进化 M0：pipeline_id 注入共享上下文，供下游提案位
             # （知识增强 / LLM 修复）的失败入册关联任务
             context["pipeline_id"] = pipeline_id
+            context["provenance_id"] = provenance_id
+            self._record_provenance(
+                provenance_id=provenance_id,
+                stage="pipeline_start",
+                status="started",
+                controller_type=str(input_data.get("controller_type", "") if isinstance(input_data, dict) else ""),
+                metadata={"pipeline_id": pipeline_id, "pipeline_type": pipeline_type},
+            )
 
             # 跨管线记忆：把同类任务的历史经验注入上下文（只作参考，不作决策）。
             # P2-5：checkpoint 反序列化是同步 I/O，移出事件循环
@@ -322,6 +345,12 @@ class AgentOrchestrator:
             if memory_hits:
                 context["memory"] = memory_hits
                 result.memory_used = len(memory_hits)
+
+            # B2 否决案例库生成前避坑召回：检索同类材料/控制器曾被拦截的参数教训
+            rejection_hits = await asyncio.to_thread(self._recall_rejection_cases, input_data)
+            if rejection_hits:
+                context["rejection_warnings"] = rejection_hits
+                result.rejection_warnings_used = len(rejection_hits)
 
             index = 0
             repair_attempt = 0
@@ -347,11 +376,29 @@ class AgentOrchestrator:
                     result.fallback_reason = f"Step '{step_name}' failed: {step_result.error}"
                     break
 
+                if step_name == "gcode_generate" and isinstance(step_result.output, dict):
+                    self._attach_provenance_to_gcode(step_result.output, provenance_id, context)
+
                 context[step_name] = step_result.output
+                if step_name in ("dxf_parse", "parameter_recommend", "gcode_generate"):
+                    self._record_provenance(
+                        provenance_id=provenance_id,
+                        stage=step_result.step_name,
+                        status="completed",
+                        artifact_payload=step_result.output.get("gcode", "") if step_name == "gcode_generate" else "",
+                        controller_type=str(step_result.output.get("controller_type", "")),
+                    )
 
                 # W1.1 校验修复闭环：安全校验不通过时不立即失败，而是把结构化
                 # 诊断回注生成步骤重试；预算耗尽或无可修复动作则转人工。
                 if step_name == "validate_safety" and step_result.output.get("safety_valid") is False:
+                    await asyncio.to_thread(self._record_rejection_case, result, step_result, context)
+                    self._record_provenance(
+                        provenance_id=provenance_id,
+                        stage=step_result.step_name,
+                        status="rejected",
+                        metadata={"error_codes": step_result.output.get("error_codes", [])},
+                    )
                     if await self._maybe_repair(
                         result=result,
                         steps=steps,
@@ -368,12 +415,27 @@ class AgentOrchestrator:
                     # 不前进 index：带着修复后的产物重新执行 validate_safety
                     continue
 
+                if step_name == "validate_safety" and step_result.output.get("safety_valid") is True:
+                    self._record_provenance(
+                        provenance_id=provenance_id,
+                        stage=step_result.step_name,
+                        status="passed",
+                    )
+
                 index += 1
 
             result.success = all(s.status in (StepStatus.COMPLETED, StepStatus.SKIPPED) for s in result.steps)
             result.final_output = self._extract_final_output(context, result.steps)
+            if isinstance(result.final_output, dict):
+                result.final_output = {**result.final_output, "provenance_id": provenance_id}
             # 自进化 M0：成败入册（旁路钩子，任何异常不影响主流程）
             self._record_pipeline_outcome(result, context)
+            self._record_provenance(
+                provenance_id=provenance_id,
+                stage="pipeline_complete",
+                status="succeeded" if result.success else "failed",
+                metadata={"repair_count": result.repair_count},
+            )
 
         except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as exc:
             logger.exception("Pipeline execution failed: %s", exc)
@@ -592,6 +654,154 @@ class AgentOrchestrator:
             logger.debug("记忆写入失败（跳过）: %s", e)
 
     # ------------------------------------------------------------------
+    # W2 全流程血缘 + B2 否决案例库自动沉淀与避坑召回
+    # ------------------------------------------------------------------
+
+    def _get_provenance_store(self):
+        if self._provenance_store is False:
+            return None
+        if self._provenance_store is None:
+            from pathlib import Path
+            from app.core.provenance import ProvenanceStore
+
+            base_dir = Path(self._trace_log_dir).parent
+            self._provenance_store = ProvenanceStore(base_dir / "lineage" / "provenance.jsonl")
+        return self._provenance_store
+
+    def _get_rejection_store(self):
+        if self._rejection_store is False:
+            return None
+        if self._rejection_store is None:
+            from pathlib import Path
+            from app.cam_validation.rejection_case_store import RejectionCaseStore
+
+            base_dir = Path(self._trace_log_dir).parent
+            self._rejection_store = RejectionCaseStore(base_dir / "cam_validation" / "rejection_cases.jsonl")
+        return self._rejection_store
+
+    def _attach_provenance_to_gcode(
+        self, gen_output: dict[str, Any], provenance_id: str, context: dict[str, Any]
+    ) -> None:
+        """在不影响空代码判定的前提下把 provenance_id 写入输出元数据与程序头注释。"""
+        gen_output["provenance_id"] = provenance_id
+        gcode = gen_output.get("gcode")
+        if not isinstance(gcode, str) or not gcode.strip():
+            return
+        # 若只有注释行（如 EMPTY_PROGRAM 回归用例），保留原文本以免干扰空程序判别
+        has_code_line = any(
+            ln.strip() and not ln.strip().startswith(("(", ";", "%")) for ln in gcode.splitlines()
+        )
+        if not has_code_line:
+            return
+        from app.core.provenance import inject_provenance_header
+
+        pipeline_input = context.get("input") if isinstance(context.get("input"), dict) else {}
+        controller = str(
+            gen_output.get("controller_type")
+            or pipeline_input.get("controller_type")
+            or "fanuc_0i"
+        )
+        material = str(pipeline_input.get("material_name") or pipeline_input.get("material") or "")
+        gen_output["gcode"] = inject_provenance_header(
+            gcode, provenance_id, controller, material=material
+        )
+
+    def _record_provenance(
+        self,
+        *,
+        provenance_id: str,
+        stage: str,
+        status: str,
+        artifact_payload: str = "",
+        controller_type: str = "",
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        store = self._get_provenance_store()
+        if store is None:
+            return
+        try:
+            from app.core.provenance import ProvenanceEvent, compute_sha256
+
+            store.record(
+                ProvenanceEvent(
+                    provenance_id=provenance_id,
+                    stage=stage,
+                    status=status,
+                    artifact_hash=compute_sha256(artifact_payload) if artifact_payload else "",
+                    controller_type=controller_type,
+                    metadata=metadata or {},
+                )
+            )
+        except Exception as e:  # noqa: BLE001 - 血缘旁路记录不得阻塞主流程
+            logger.debug("血缘记录跳过: %s", e)
+
+    def _recall_rejection_cases(self, input_data: dict[str, Any]) -> list[dict[str, Any]]:
+        """生成前检索同类材料/控制器的历史否决案例，注入上下文避坑。"""
+        store = self._get_rejection_store()
+        if store is None or not isinstance(input_data, dict):
+            return []
+        try:
+            material = str(input_data.get("material_name") or input_data.get("material") or "")
+            controller = str(input_data.get("controller_type") or "")
+            return store.query(material_family=material, controller_type=controller, limit=5)
+        except Exception as e:  # noqa: BLE001 - 召回异常不影响主流程
+            logger.debug("否决案例召回跳过: %s", e)
+            return []
+
+    def _record_rejection_case(
+        self,
+        result: PipelineResult,
+        validate_result: StepResult,
+        context: dict[str, Any],
+    ) -> None:
+        """安全校验拦截时自动脱敏沉淀到 RejectionCaseStore（旁路钩子）。"""
+        store = self._get_rejection_store()
+        if store is None:
+            return
+        try:
+            from app.cam_validation.rejection_case_store import build_desensitized_case
+
+            output = validate_result.output or {}
+            report = output.get("safety_report") or {}
+            codes = [str(c) for c in (output.get("error_codes") or []) if c]
+            issues = report.get("issues") or []
+            messages = [
+                str(i.get("message", ""))
+                for i in issues
+                if isinstance(i, dict) and i.get("severity") == "error" and i.get("message")
+            ]
+            summary = "; ".join(messages) or f"校验拦截: {codes or ['VALIDATION_FAILED']}"
+
+            pipeline_input = context.get("input") if isinstance(context.get("input"), dict) else {}
+            param_out = context.get("parameter_recommend") if isinstance(context.get("parameter_recommend"), dict) else {}
+            raw_params = param_out.get("parameters") if isinstance(param_out.get("parameters"), dict) else {}
+            mapped_params = {
+                "spindle_speed_rpm": raw_params.get("spindle_rpm", raw_params.get("spindle_speed_rpm")),
+                "feed_rate_mm_per_min": raw_params.get("feed_rate_mm_per_min", raw_params.get("feed_rate")),
+                "axial_depth_mm": raw_params.get("depth_of_cut_mm", raw_params.get("axial_depth_mm")),
+                "radial_depth_mm": raw_params.get("width_of_cut_mm", raw_params.get("radial_depth_mm")),
+            }
+            clean_params = {k: v for k, v in mapped_params.items() if isinstance(v, (int, float))}
+
+            case = build_desensitized_case(
+                source_task_id=f"{result.pipeline_id}:{validate_result.step_name}",
+                stage="gcode_gate",
+                decision="blocked",
+                severity="high",
+                error_codes=codes or ["VALIDATION_FAILED"],
+                evidence_summary=summary,
+                material_family=str(pipeline_input.get("material_name") or pipeline_input.get("material") or ""),
+                controller_type=str(
+                    param_out.get("controller_type") or pipeline_input.get("controller_type") or ""
+                ),
+                params=clean_params,
+                created_at=time.time(),
+            )
+            store.append([case])
+        except Exception as e:  # noqa: BLE001 - 沉淀失败不得击穿主流程
+            logger.debug("否决案例自动沉淀跳过: %s", e)
+
+    # ------------------------------------------------------------------
     # 自进化 M1：harness 快照归属
     # ------------------------------------------------------------------
 
@@ -772,6 +982,8 @@ class AgentOrchestrator:
             # 文本修复照常应用，最终由 validate_safety 重验裁决
             logger.info("Pipeline %s 重新生成失败，文本修复沿用既有产物", pipeline_id)
         else:
+            if isinstance(gen_result.output, dict):
+                self._attach_provenance_to_gcode(gen_result.output, result.provenance_id, context)
             context["gcode_generate"] = gen_result.output
         if text_actions:
             applied.extend(gcode_repair.apply_text_repairs(context["gcode_generate"], text_actions))

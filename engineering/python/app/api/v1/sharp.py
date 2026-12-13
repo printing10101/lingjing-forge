@@ -23,12 +23,12 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, NoReturn
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth.permissions import require_permission
-from app.core.safe_errors import safe_error_message
+from app.core.safe_errors import raise_internal_http_error as _raise_internal, safe_error_message
 from app.sharp.schemas import (
     AblationInfo,
     AblationUpdateRequest,
@@ -48,25 +48,6 @@ from app.sharp.service import SharpService, VALID_ABLATION_MODES
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/sharp", tags=["SHARP 三元组验证"])
-
-
-# 异常包装（与项目其他 API 风格一致）
-
-
-def _raise_internal(
-    exc: BaseException,
-    *,
-    context: str,
-    fallback: str,
-    status_code: int = 500,
-) -> NoReturn:
-    """统一的 HTTPException 5xx 包装：避免将内部异常细节泄露给客户端。"""
-    safe = safe_error_message(exc, context=context, fallback=fallback)
-    headers = {"X-Error-ID": safe.get("error_id", "")}
-    detail: Any = safe.get("message")
-    if "detail" in safe:
-        detail = f"{safe['message']} ({safe['detail']})"
-    raise HTTPException(status_code=status_code, detail=detail, headers=headers)
 
 
 # 验证端点

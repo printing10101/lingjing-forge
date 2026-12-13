@@ -456,6 +456,8 @@ def run_replay(
         pipeline = GCodeGenerationPipeline(cfg=cfg)
         store = FailureCaseStore(db_path=replay_db)
 
+        from app.evaluation.service import GcodeEvaluationRequest, evaluate_gcode
+
         per_case: list[dict[str, Any]] = []
         for case_dir in case_dirs:
             chatter = case_dir / "chatter_report.json"
@@ -468,6 +470,19 @@ def run_replay(
             )
             result = asyncio.run(pipeline.run_pipeline(task.task_id))
             actual = result.status
+            stored_task = pipeline._store.get_task(task.task_id)
+            nc_text = getattr(stored_task, "gcode_text", "") or ""
+            eval_score: float | None = None
+            if nc_text.strip():
+                try:
+                    eval_score = round(
+                        evaluate_gcode(
+                            GcodeEvaluationRequest(gcode_text=nc_text, controller_type=_CONTROLLER)
+                        ).composite_score,
+                        2,
+                    )
+                except Exception:  # noqa: BLE001
+                    eval_score = None
             # 案例库在本轮 run 中应恰好新增 1 条该任务案例
             case_cases = [c for c in store.list_cases(limit=100) if c.task_id == task.task_id]
             per_case.append(
@@ -475,6 +490,7 @@ def run_replay(
                     "case_id": case_dir.name,
                     "actual_outcome": actual,
                     "error_codes": case_cases[0].error_codes if case_cases else [],
+                    "eval_score": eval_score,
                 }
             )
 
@@ -518,7 +534,10 @@ def gate_replay_for_evolution(work_root: Path | None = None) -> dict[str, Any]:
     """
     import tempfile
 
+    from app.ai.prompts.policy import resolve_active_repair_policy
     from app.gcode_generation.regression_gate import evaluate_regression
+
+    policy = resolve_active_repair_policy()
 
     root = (
         Path(work_root)
@@ -530,8 +549,24 @@ def gate_replay_for_evolution(work_root: Path | None = None) -> dict[str, Any]:
         write_seed_input_set(input_dir)
 
     replay_db = root / "replay_cases.db"
-    replay = run_replay(input_dir, replay_db)
+    work_dir = root / "work"
+    replay = run_replay(input_dir, replay_db, work_dir=work_dir)
     current_stats = replay["stats"]
+
+    # 统一 Evaluator 评分摘要：聚合各重放产物的安全/语法复合分
+    eval_scores = [c["eval_score"] for c in replay.get("per_case", []) if c.get("eval_score") is not None]
+    eval_summary = {
+        "scored_programs": len(eval_scores),
+        "mean_composite_score": round(sum(eval_scores) / len(eval_scores), 2) if eval_scores else None,
+        "min_composite_score": round(min(eval_scores), 2) if eval_scores else None,
+    }
+    policy_meta = {
+        "prompt_id": policy.prompt_id,
+        "prompt_version": policy.prompt_version,
+        "policy": policy.to_dict(),
+        "eval_summary": eval_summary,
+        "per_case": replay.get("per_case", []),
+    }
 
     baseline_path = root / "baseline_stats.json"
     if not baseline_path.exists():
@@ -545,6 +580,7 @@ def gate_replay_for_evolution(work_root: Path | None = None) -> dict[str, Any]:
                 "total": current_stats.get("total", 0),
                 "one_pass_rate": current_stats.get("one_pass_rate"),
             },
+            **policy_meta,
         }
 
     try:
@@ -558,13 +594,14 @@ def gate_replay_for_evolution(work_root: Path | None = None) -> dict[str, Any]:
             "reasons": [f"基线损坏已重建（{type(e).__name__}），本轮无对比项，放行。"],
             "baseline_summary": {},
             "current_summary": {},
+            **policy_meta,
         }
 
     gate = evaluate_regression(baseline, current_stats)
     if gate.passed and not gate.inconclusive:
         # 通过后滚动更新基线（以本轮重放为新基线）
         baseline_path.write_text(json.dumps(current_stats, ensure_ascii=False, indent=2), encoding="utf-8")
-    return gate.to_dict()
+    return {**gate.to_dict(), **policy_meta}
 
 
 # ----------------------------------------------------------------------

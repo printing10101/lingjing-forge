@@ -25,8 +25,6 @@ import math
 import uuid
 from dataclasses import dataclass, field
 
-from app.cad.cadquery_gen import CadQueryGenerator, _CadQueryScriptValidator
-
 logger = logging.getLogger(__name__)
 
 
@@ -137,6 +135,9 @@ async def regenerate_model(
         CadQueryScriptError / CadQueryError: 脚本审计或执行失败。
     """
     new_script = apply_parameters(script, overrides)
+
+    # 延迟导入 CadQueryGenerator（避免应用启动阶段急切加载 cadquery/OCP ~4s）
+    from app.cad.cadquery_gen import CadQueryGenerator, _CadQueryScriptValidator
 
     # 与 nl2cad_llm 同源的 AST 审计（拒绝 import / 危险 dunder）
     _CadQueryScriptValidator().visit(_parse_script(new_script))

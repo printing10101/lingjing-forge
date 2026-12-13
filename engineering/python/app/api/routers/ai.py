@@ -25,6 +25,7 @@ from fastapi import FastAPI
 from app.api.v1 import (
     dynamic_adjustment as dynamic_adjustment_routes,
     embedding_retrieval,
+    force_field as force_field_routes,
     knowledge_graph as knowledge_graph_routes,
     llm_providers,
     llm_stream,
@@ -92,6 +93,9 @@ def register(app: FastAPI, *, ollama_available: bool = False) -> None:
 
     # 多源信号融合知识库
     app.include_router(signal_fusion_kb_routes.router)
+
+    # 无编码器力场重构与逐齿跳动诊断
+    app.include_router(force_field_routes.router)
 
     # 知识图谱
     app.include_router(knowledge_graph_routes.router)

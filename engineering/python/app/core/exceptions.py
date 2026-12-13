@@ -351,7 +351,7 @@ class PostprocessorException(NCCodeException):
             code=8011,
             message=message or f"{postprocessor_name} 后处理器异常",
             detail=detail,
-            hint=f"请检查 {postprocessor_name} 配置" or "请尝试其他后处理器",
+            hint=f"请检查 {postprocessor_name} 配置" if postprocessor_name else "请尝试其他后处理器",
             retryable=True,
         )
 

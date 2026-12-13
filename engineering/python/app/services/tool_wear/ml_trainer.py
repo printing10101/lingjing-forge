@@ -593,7 +593,7 @@ class WearMLTrainer:
             bosch_status = "trained"
 
         uniwear_status = (
-            {k: "trained" for k in self._uniwear_models}
+            dict.fromkeys(self._uniwear_models, "trained")
             if self._uniwear_models
             else {"tc4": "not_trained", "hrc52": "not_trained"}
         )

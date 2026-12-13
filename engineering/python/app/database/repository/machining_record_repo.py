@@ -28,7 +28,7 @@ from app.database.models.machining_record import (
     MachiningRecord as MachiningRecordORM,
     _new_record_id,
 )
-from app.database.sync_session import get_sync_sessionmaker
+from app.database.sync_session import get_sync_sessionmaker, open_sync_session
 from app.models.machining_record import (
     MachiningRecordCreate,
     MachiningRecordRead,
@@ -110,12 +110,7 @@ class MachiningRecordRepository:
 
     def _session(self) -> "Session":
         """获取一个新 Session。"""
-        if self._session_factory is not None:
-            return self._session_factory()
-        factory = get_sync_sessionmaker()
-        if factory is None:
-            raise RuntimeError("Database not configured: set DB_URL or inject session_factory")
-        return factory()
+        return open_sync_session(self._session_factory, get_sessionmaker=get_sync_sessionmaker)
 
     @staticmethod
     def _utc_now() -> datetime:

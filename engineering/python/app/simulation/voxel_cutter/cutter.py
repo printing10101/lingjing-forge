@@ -21,14 +21,11 @@ from app.simulation.voxel_cutter.mesher import (
 )
 from app.simulation.voxel_cutter.models import CollisionInfo, VoxelSimulationResult
 
+import importlib.util
 import sys
 
-try:
-    import numba
-
-    HAS_NUMBA = True
-except ImportError:
-    HAS_NUMBA = False
+# 使用 find_spec 轻量探测 numba，避免导入 voxel_cutter 时急切加载 llvmlite/numba (~840ms)
+HAS_NUMBA = importlib.util.find_spec("numba") is not None
 
 # PyInstaller onefile 打包后源文件路径不存在于文件系统，numba 的 cache=True
 # 会报 "no locator available for file ..."。仅在非冻结环境下启用缓存。
@@ -182,11 +179,22 @@ def _generate_stl_from_dxf(
     return {"success": True, "error": None, "suggestion": None}
 
 
-# Numba JIT加速的批量刀具掩码应用函数
-if HAS_NUMBA:
+# Numba JIT加速的批量刀具掩码应用函数（首次调用时按需 JIT 编译，避免启动期加载 numba）
+_NUMBA_KERNEL: Any = None
+
+
+def _get_numba_kernel():
+    global _NUMBA_KERNEL, HAS_NUMBA
+    if _NUMBA_KERNEL is not None:
+        return _NUMBA_KERNEL
+    try:
+        import numba
+    except ImportError:
+        HAS_NUMBA = False
+        return None
 
     @numba.jit(nopython=True, cache=_NUMBA_CACHE, parallel=False)
-    def _apply_tool_mask_batch(
+    def _apply_tool_mask_numba(
         voxel_grid: np.ndarray,
         tool_mask: np.ndarray,
         points: np.ndarray,
@@ -206,15 +214,15 @@ if HAS_NUMBA:
         half_mask2 = tool_shape2 // 2
         total_removed = 0
 
+        b0 = bbox_min[0]
+        b1 = bbox_min[1]
+        b2 = bbox_min[2]
+        inv_voxel = 1.0 / voxel_size
+
         for i in range(points.shape[0]):
-            x = points[i, 0]
-            y = points[i, 1]
-            z = points[i, 2]
-
-            tip_idx = np.round(np.array([x, y, z]) - bbox_min + padding) / voxel_size
-            tip_idx = tip_idx.astype(np.int32)
-
-            tx, ty, tz = tip_idx[0], tip_idx[1], tip_idx[2]
+            tx = int(np.round((points[i, 0] - b0 + padding) * inv_voxel))
+            ty = int(np.round((points[i, 1] - b1 + padding) * inv_voxel))
+            tz = int(np.round((points[i, 2] - b2 + padding) * inv_voxel))
 
             gx_min = max(0, tx - half_mask0)
             gx_max = min(grid_shape0, tx + half_mask0 + 1)
@@ -246,33 +254,70 @@ if HAS_NUMBA:
 
         return total_removed
 
-else:
+    _NUMBA_KERNEL = _apply_tool_mask_numba
+    return _NUMBA_KERNEL
 
-    def _apply_tool_mask_batch(
-        voxel_grid: np.ndarray,
-        tool_mask: np.ndarray,
-        points: np.ndarray,
-        bbox_min: np.ndarray,
-        voxel_size: float,
-        padding: float,
-    ) -> int:
-        """纯Python回退版的批量刀具掩码应用。"""
-        total_removed = 0
-        mask_center = (np.array(tool_mask.shape) - 1) // 2
-        for i in range(points.shape[0]):
-            x, y, z = points[i, 0], points[i, 1], points[i, 2]
-            total_removed += _apply_tool_mask_single(
-                voxel_grid,
-                tool_mask,
-                mask_center,
-                x,
-                y,
-                z,
-                bbox_min,
-                voxel_size,
-                padding,
-            )
-        return total_removed
+
+def _apply_mask_at_index(
+    voxel_grid: np.ndarray,
+    tool_mask: np.ndarray,
+    tx: int,
+    ty: int,
+    tz: int,
+) -> int:
+    """在已计算好的体素索引 (tx, ty, tz) 处应用刀具掩码并返回移除体素数。"""
+    gs0, gs1, gs2 = voxel_grid.shape
+    hm0 = tool_mask.shape[0] // 2
+    hm1 = tool_mask.shape[1] // 2
+    hm2 = tool_mask.shape[2] // 2
+
+    gx_min = max(0, tx - hm0)
+    gx_max = min(gs0, tx + hm0 + 1)
+    gy_min = max(0, ty - hm1)
+    gy_max = min(gs1, ty + hm1 + 1)
+    gz_min = max(0, tz - hm2)
+    gz_max = min(gs2, tz + hm2 + 1)
+
+    if gx_min >= gx_max or gy_min >= gy_max or gz_min >= gz_max:
+        return 0
+
+    mx_start = gx_min - (tx - hm0)
+    my_start = gy_min - (ty - hm1)
+    mz_start = gz_min - (tz - hm2)
+
+    tool_sub = tool_mask[
+        mx_start : mx_start + (gx_max - gx_min),
+        my_start : my_start + (gy_max - gy_min),
+        mz_start : mz_start + (gz_max - gz_min),
+    ]
+    grid_sub = voxel_grid[gx_min:gx_max, gy_min:gy_max, gz_min:gz_max]
+
+    removed = int(np.count_nonzero(grid_sub & tool_sub))
+    if removed:
+        grid_sub[tool_sub] = False
+    return removed
+
+
+def _apply_tool_mask_batch(
+    voxel_grid: np.ndarray,
+    tool_mask: np.ndarray,
+    points: np.ndarray,
+    bbox_min: np.ndarray,
+    voxel_size: float,
+    padding: float,
+) -> int:
+    """批量刀具掩码应用（优先使用按需编译的 Numba JIT，不可用时回退纯 Python）。"""
+    if points.shape[0] == 0:
+        return 0
+    if HAS_NUMBA:
+        kernel = _get_numba_kernel()
+        if kernel is not None:
+            return int(kernel(voxel_grid, tool_mask, points, bbox_min, voxel_size, padding))
+    tip_indices = np.round((points - bbox_min + padding) / voxel_size).astype(np.intp)
+    total_removed = 0
+    for tx, ty, tz in tip_indices:
+        total_removed += _apply_mask_at_index(voxel_grid, tool_mask, int(tx), int(ty), int(tz))
+    return total_removed
 
 
 def _apply_tool_mask_single(
@@ -287,38 +332,10 @@ def _apply_tool_mask_single(
     padding: float,
 ) -> int:
     """应用刀具掩码（纯Python版本）。"""
-    grid_shape = np.array(voxel_grid.shape)
-    tool_shape = np.array(tool_mask.shape)
-
-    tip_idx = np.round((np.array([x, y, z]) - bbox_min + padding) / voxel_size).astype(int)
-
-    half_mask = tool_shape // 2
-    gx_min = max(0, tip_idx[0] - half_mask[0])
-    gx_max = min(grid_shape[0], tip_idx[0] + half_mask[0] + 1)
-    gy_min = max(0, tip_idx[1] - half_mask[1])
-    gy_max = min(grid_shape[1], tip_idx[1] + half_mask[1] + 1)
-    gz_min_val = tip_idx[2] - half_mask[2]
-    gz_min = max(0, gz_min_val)
-    gz_max = min(grid_shape[2], tip_idx[2] + half_mask[2] + 1)
-
-    if gx_min >= gx_max or gy_min >= gy_max or gz_min >= gz_max:
-        return 0
-
-    mx_start = gx_min - (tip_idx[0] - half_mask[0])
-    my_start = gy_min - (tip_idx[1] - half_mask[1])
-    mz_start = gz_min - (tip_idx[2] - half_mask[2])
-
-    mx_end = mx_start + (gx_max - gx_min)
-    my_end = my_start + (gy_max - gy_min)
-    mz_end = mz_start + (gz_max - gz_min)
-
-    tool_sub = tool_mask[mx_start:mx_end, my_start:my_end, mz_start:mz_end]
-    grid_sub = voxel_grid[gx_min:gx_max, gy_min:gy_max, gz_min:gz_max]
-
-    before = int(grid_sub.sum())
-    grid_sub[tool_sub] = False
-    after = int(grid_sub.sum())
-    return before - after
+    tx = int(round((x - float(bbox_min[0]) + padding) / voxel_size))
+    ty = int(round((y - float(bbox_min[1]) + padding) / voxel_size))
+    tz = int(round((z - float(bbox_min[2]) + padding) / voxel_size))
+    return _apply_mask_at_index(voxel_grid, tool_mask, tx, ty, tz)
 
 
 def _discretize_segment(seg: ToolpathSegment, step: float, voxel_size: float) -> np.ndarray:
@@ -398,30 +415,39 @@ def _check_rapid_collisions(
 ) -> CollisionInfo:
     """检查快速移动(G00)是否与剩余材料碰撞。"""
     result = CollisionInfo()
-    rapid_segs = [s for s in segments if s.type == "rapid"]
+    padding = voxel_size * 2
+    z_threshold = float(bbox_min[2]) + safe_z_height
+    gs0, gs1, gs2 = voxel_grid.shape
 
-    for seg in rapid_segs:
+    for seg in segments:
+        if seg.type != "rapid":
+            continue
         points = _discretize_segment(seg, voxel_size, voxel_size)
-        padding = voxel_size * 2
-
-        for pt in points:
-            x, y, z = pt[0], pt[1], pt[2]
-            if z > bbox_min[2] + safe_z_height:
-                continue
-
-            idx = np.round((np.array([x, y, z]) - bbox_min + padding) / voxel_size).astype(int)
-
-            if (
-                0 <= idx[0] < voxel_grid.shape[0]
-                and 0 <= idx[1] < voxel_grid.shape[1]
-                and 0 <= idx[2] < voxel_grid.shape[2]
-                and voxel_grid[idx[0], idx[1], idx[2]]
-            ):
-                result.collided = True
-                result.collision_positions.append([float(x), float(y), float(z)])
-                result.collision_segment_indices.append(seg.block_number)
-                result.collision_severity = "critical"
-                break
+        below_safe = points[:, 2] <= z_threshold
+        if not np.any(below_safe):
+            continue
+        cand_pts = points[below_safe]
+        idxs = np.round((cand_pts - bbox_min + padding) / voxel_size).astype(np.intp)
+        in_bounds = (
+            (idxs[:, 0] >= 0)
+            & (idxs[:, 0] < gs0)
+            & (idxs[:, 1] >= 0)
+            & (idxs[:, 1] < gs1)
+            & (idxs[:, 2] >= 0)
+            & (idxs[:, 2] < gs2)
+        )
+        if not np.any(in_bounds):
+            continue
+        valid_pts = cand_pts[in_bounds]
+        valid_idxs = idxs[in_bounds]
+        hits = voxel_grid[valid_idxs[:, 0], valid_idxs[:, 1], valid_idxs[:, 2]]
+        hit_indices = np.flatnonzero(hits)
+        if hit_indices.size > 0:
+            pt = valid_pts[int(hit_indices[0])]
+            result.collided = True
+            result.collision_positions.append([float(pt[0]), float(pt[1]), float(pt[2])])
+            result.collision_segment_indices.append(seg.block_number)
+            result.collision_severity = "critical"
 
     return result
 

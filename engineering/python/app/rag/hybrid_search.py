@@ -208,7 +208,7 @@ def reciprocal_rank_fusion(
 
     # 计算 RRF 分数
     scored: list[tuple[str, float]] = []
-    for doc_id, doc in all_docs.items():
+    for doc_id in all_docs.keys():
         score = 0.0
         if doc_id in vector_rank:
             score += vector_weight / (k + vector_rank[doc_id] + 1)

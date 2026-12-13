@@ -17,11 +17,15 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Any
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 from app.database.connection import DatabaseConfig
 
@@ -135,8 +139,23 @@ def close_sync_engine() -> None:
     _singletons.close()
 
 
+def open_sync_session(
+    session_factory: Callable[[], Session] | None = None,
+    *,
+    get_sessionmaker: Callable[[], sessionmaker | None] | None = None,
+) -> Session:
+    """从注入工厂或全局 ``sessionmaker`` 获取一个新同步 Session。"""
+    if session_factory is not None:
+        return session_factory()
+    factory = (get_sessionmaker or get_sync_sessionmaker)()
+    if factory is None:
+        raise RuntimeError("Database not configured: set DB_URL or inject session_factory")
+    return factory()
+
+
 __all__ = [
     "get_sync_engine",
     "get_sync_sessionmaker",
     "close_sync_engine",
+    "open_sync_session",
 ]

@@ -6,10 +6,27 @@
 原 ``app.service.xxx`` 导入路径通过 ``app.service.__init__.py`` 的兼容 shim 保持可用。
 """
 
-from app.services.domain import materials_service
-from app.services.domain import equipment_service
-from app.services.domain import process_routes_service
-from app.services.domain import tools_service
-from app.services.domain import quality_service
-from app.services.domain import documents_service
-from app.services.domain import production_service
+from __future__ import annotations
+
+import importlib
+from typing import Any
+
+_LAZY_DOMAIN_SERVICES = frozenset(
+    {
+        "materials_service",
+        "equipment_service",
+        "process_routes_service",
+        "tools_service",
+        "quality_service",
+        "documents_service",
+        "production_service",
+    }
+)
+
+
+def __getattr__(name: str) -> Any:
+    if name in _LAZY_DOMAIN_SERVICES:
+        mod = importlib.import_module(f"app.services.domain.{name}")
+        globals()[name] = mod
+        return mod
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

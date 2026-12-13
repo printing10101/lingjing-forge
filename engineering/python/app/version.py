@@ -33,14 +33,47 @@ def _load_version() -> str:
     return "0.0.0"
 
 
+def _read_git_head_fast(project_root: Path) -> str | None:
+    """Fast-path read of short HEAD commit hash directly from .git without spawning git."""
+    git_dir = project_root / ".git"
+    if not git_dir.is_dir():
+        return None
+    try:
+        head = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
+        if head.startswith("ref: "):
+            ref_name = head[5:].strip()
+            ref_file = git_dir / ref_name
+            if ref_file.is_file():
+                sha = ref_file.read_text(encoding="utf-8").strip()
+                return sha[:7] if sha else None
+            packed_refs = git_dir / "packed-refs"
+            if packed_refs.is_file():
+                for line in packed_refs.read_text(encoding="utf-8").splitlines():
+                    if not line or line.startswith(("#", "^")):
+                        continue
+                    parts = line.split(" ", 1)
+                    if len(parts) == 2 and parts[1].strip() == ref_name:
+                        return parts[0][:7]
+            return None
+        if len(head) >= 7:
+            return head[:7]
+    except OSError:
+        return None
+    return None
+
+
 def _get_commit_hash() -> str | None:
     """Get current git commit hash if available."""
+    project_root = _get_project_root()
+    fast_sha = _read_git_head_fast(project_root)
+    if fast_sha:
+        return fast_sha
     try:
         result = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
             capture_output=True,
             text=True,
-            cwd=_get_project_root(),
+            cwd=project_root,
             timeout=GIT_COMMAND_TIMEOUT_SEC,
         )
         if result.returncode == 0:

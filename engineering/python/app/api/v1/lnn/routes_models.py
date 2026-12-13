@@ -18,7 +18,6 @@ from app.auth.permissions import require_permission
 from app.core.api_response import api_response
 from app.utils.utils import format_bytes
 from app.models.schemas import LNNModelSizeResponse
-from app.ai.lnn.inference.predictor import LNNPredictor
 from app.ai.lnn.inference.registry import get_quantized_model_name
 
 from app.api.v1.lnn.dependencies import (
@@ -239,29 +238,27 @@ async def get_performance(model: str | None = None):
         candidate_models = list(model_registry.registry.keys())
 
     results: list[dict] = []
+    _lnn_predictor_cls = None
     for m_name in candidate_models:
         cached_predictor = model_cache.get(m_name)
         if cached_predictor is None:
             continue
+        if _lnn_predictor_cls is None:
+            from app.ai.lnn.inference.predictor import LNNPredictor as _lnn_predictor_cls
         try:
             entry = model_registry.registry.get(m_name)
             base_model = entry.model if entry else cached_predictor
-            if not isinstance(base_model, LNNPredictor) and base_model is not None:
-                from app.ai.lnn.inference.predictor import LNNPredictor as P
-
-                if isinstance(base_model, P):
-                    perf = base_model.get_performance()
-                    results.append(perf)
-                    continue
+            if isinstance(base_model, _lnn_predictor_cls):
+                results.append(base_model.get_performance())
+                continue
         except (KeyError, AttributeError, RuntimeError, ValueError) as e:
             logger.debug(
                 f"Failed to collect performance for {m_name}: {e}",
                 exc_info=True,
             )
 
-        if isinstance(cached_predictor, LNNPredictor):
-            perf = cached_predictor.get_performance()
-            results.append(perf)
+        if isinstance(cached_predictor, _lnn_predictor_cls):
+            results.append(cached_predictor.get_performance())
 
     summary = {
         "total_models_tracked": len(results),

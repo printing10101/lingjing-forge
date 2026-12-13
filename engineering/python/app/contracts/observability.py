@@ -375,7 +375,6 @@ class IObservabilitySink(ITraceSink, IMetricSink, ILogSink, ISnapshotStore):
     这是契约层，不提供默认实现。
     """
 
-    pass
 
 
 __all__ = [

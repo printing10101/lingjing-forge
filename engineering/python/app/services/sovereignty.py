@@ -72,7 +72,7 @@ def apply_conservatism(
 # 支持的动作类型（决策语义见 evaluate_action）
 ACTION_TYPES = ("predict", "train", "agent_action")
 
-_VALID_LEVELS = range(0, 5)
+_VALID_LEVELS = range(5)
 
 
 @dataclass

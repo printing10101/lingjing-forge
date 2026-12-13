@@ -405,7 +405,7 @@ def test_frontend_validation():
 async def main():
     print(f"\n{'#' * 60}")
     print("#  STEP导入功能端到端验证")
-    print("#  灵境制造 V4")
+    print("#  灵境制造")
     print(f"{'#' * 60}")
 
     step_data = None

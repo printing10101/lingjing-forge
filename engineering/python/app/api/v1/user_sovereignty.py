@@ -19,8 +19,12 @@ from app.models.schemas import (
     UserSovereigntySettings,
 )
 from app.dependencies import get_model_registry_service
-from app.ai.lnn.inference.predictor import LNNPredictor, PredictionResult
+from app.ai.lnn.inference.predictor_types import PredictionResult
 from app.api.v1._shared.task_infra import handle_sovereignty_errors
+
+# 延迟加载 LNNPredictor（避免服务启动时急切导入 torch）；
+# 保留同名模块属性以兼容测试 patch("app.api.v1.user_sovereignty.LNNPredictor")。
+LNNPredictor = None
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +85,13 @@ async def predict_with_sovereignty(request: LNNPredictRequest):
                 message=f"输入维度不匹配: 期望{expected_dim}维或其倍数，实际{input_len}维",
             )
 
-    predictor = LNNPredictor.from_registry(
+    predictor_cls = LNNPredictor
+    if predictor_cls is None:
+        from app.ai.lnn.inference.predictor import LNNPredictor as _LNNPredictor
+
+        predictor_cls = _LNNPredictor
+
+    predictor = predictor_cls.from_registry(
         registry=model_registry,
         model_name=request.model_name,
         use_amp=True,
@@ -132,7 +142,7 @@ async def predict_with_sovereignty(request: LNNPredictRequest):
             message=safe["message"],
             detail=safe.get("detail"),
         )
-    except (RuntimeError, ValueError, TypeError, AttributeError) as specific_err:
+    except AttributeError as specific_err:
         # 捕获模型推理相关的常见异常
         safe = safe_error_message(specific_err, context=f"user_sovereignty.predict_inference[{request.model_name}]")
         logger.error(

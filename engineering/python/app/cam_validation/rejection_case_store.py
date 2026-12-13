@@ -111,6 +111,48 @@ def make_case_id(*parts: str) -> str:
     return f"rc_{digest[:16]}"
 
 
+def build_desensitized_case(
+    *,
+    source_task_id: str,
+    stage: str,
+    decision: str,
+    severity: str,
+    error_codes: list[str],
+    evidence_summary: str,
+    material_family: str = "",
+    controller_type: str = "",
+    params: dict[str, Any] | None = None,
+    created_at: float = 0.0,
+) -> RejectionCase:
+    """构造自动脱敏并过滤非白名单参数的否决案例。"""
+    cleaned_summary, notes = redact_text(evidence_summary or "安全校验未通过")
+    if len(cleaned_summary) > 480:
+        cleaned_summary = cleaned_summary[:477] + "..."
+    safe_params: dict[str, float] = {}
+    for key, val in (params or {}).items():
+        if key in ALLOWED_PARAM_KEYS and isinstance(val, (int, float)):
+            safe_params[key] = float(val)
+    normalized_codes = [str(c) for c in error_codes if c] or ["VALIDATION_REJECTED"]
+    case_id = make_case_id(source_task_id, stage, ",".join(sorted(normalized_codes)), cleaned_summary[:80])
+    case = RejectionCase(
+        case_id=case_id,
+        source_task_id=source_task_id,
+        stage=stage if stage in STAGES else "gcode_gate",
+        decision=decision if decision in DECISIONS else "blocked",
+        severity=severity if severity in SEVERITIES else "high",
+        error_codes=normalized_codes,
+        evidence_summary=cleaned_summary,
+        material_family=str(material_family or ""),
+        controller_type=str(controller_type or ""),
+        params=safe_params,
+        created_at=created_at,
+        desensitized=True,
+        redaction_notes=notes,
+    )
+    case.validate()
+    return case
+
+
 class RejectionCaseStore:
     """JSONL 追加存储（case_id 去重）。"""
 
@@ -165,3 +207,29 @@ class RejectionCaseStore:
                 "by_stage": dict(Counter(case["stage"] for case in cases)),
                 "by_severity": dict(Counter(case["severity"] for case in cases)),
                 "by_error_code": dict(Counter(code for case in cases for code in case["error_codes"]))}
+
+    def query(
+        self,
+        *,
+        material_family: str = "",
+        controller_type: str = "",
+        limit: int = 5,
+    ) -> list[dict[str, Any]]:
+        """按材料族或控制器检索最近的否决案例（供生成前避坑召回）。"""
+        if limit <= 0:
+            return []
+        mat_q = (material_family or "").strip().lower()
+        ctrl_q = (controller_type or "").strip().lower()
+        cases = self.load()
+        matched: list[dict[str, Any]] = []
+        for item in reversed(cases):
+            item_mat = str(item.get("material_family", "")).lower()
+            item_ctrl = str(item.get("controller_type", "")).lower()
+            if mat_q and item_mat and mat_q not in item_mat and item_mat not in mat_q:
+                continue
+            if ctrl_q and item_ctrl and ctrl_q not in item_ctrl and item_ctrl not in ctrl_q:
+                continue
+            matched.append(item)
+            if len(matched) >= limit:
+                break
+        return matched

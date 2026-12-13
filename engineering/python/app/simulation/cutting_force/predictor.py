@@ -15,30 +15,44 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import logging
 from typing import Any
 
 import numpy as np
 
-# torch 软依赖：桌面 MVP 打包时排除 torch，此时仅 Kienzle 解析解可用
-try:
-    import torch
+# torch 软依赖：桌面 MVP 打包时排除 torch，此时仅 Kienzle 解析解可用。
+# 仅用 find_spec 检查可用性，不在模块导入时急切 import torch (~4s 冷启动)。
+_HAS_TORCH = importlib.util.find_spec("torch") is not None
+torch: Any = None
+CuttingForcePINN: Any = None
 
-    _HAS_TORCH = True
-except ImportError:
-    torch = None
-    _HAS_TORCH = False
+
+def _ensure_torch_loaded() -> bool:
+    """按需导入 torch 与 CuttingForcePINN（首次 PINN 推理时加载）。"""
+    global torch, CuttingForcePINN, _HAS_TORCH
+    if torch is not None and CuttingForcePINN is not None:
+        return True
+    if not _HAS_TORCH:
+        return False
+    try:
+        import torch as _torch
+        from app.simulation.cutting_force.pinn import CuttingForcePINN as _PINN
+
+        torch = _torch
+        CuttingForcePINN = _PINN
+        return True
+    except ImportError:
+        _HAS_TORCH = False
+        torch = None
+        CuttingForcePINN = None
+        return False
+
 
 from app.simulation.cutting_force.kienzle import (
     compute_cutting_forces,
 )
-
-# CuttingForcePINN 依赖 torch.nn，torch 不可用时置 None
-try:
-    from app.simulation.cutting_force.pinn import CuttingForcePINN
-except ImportError:
-    CuttingForcePINN = None  # type: ignore[assignment,misc]
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +73,7 @@ def _load_model(device: str = "cpu") -> Any:
     若检查点不存在，则创建默认模型（推理时使用 Kienzle 解析解回退）。
     torch 不可用时返回 None，调用方需检查。
     """
-    if not _HAS_TORCH or CuttingForcePINN is None:
+    if not _ensure_torch_loaded():
         return None
 
     cache_key = device
@@ -145,7 +159,7 @@ def predict_cutting_force(
         }
 
     # PINN 推理（torch 不可用时直接回退到 Kienzle）
-    if not _HAS_TORCH or CuttingForcePINN is None:
+    if not _ensure_torch_loaded():
         logger.warning("torch 不可用，PINN 推理已跳过，使用 Kienzle 解析解")
         return {
             "Fx": kienzle_result["Fx"],

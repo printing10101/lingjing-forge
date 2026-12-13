@@ -205,6 +205,8 @@ class EvolutionEngine:
         self,
         target_prompt_id: str = DEFAULT_TARGET_PROMPT_ID,
         failure_summary: str | None = None,
+        *,
+        allow_rule_fallback: bool = False,
     ) -> ProposalResult:
         """按失败类别生成目标提示词的候选新版本（proposed 入持久化）。"""
         registry = get_prompt_registry()
@@ -213,8 +215,8 @@ class EvolutionEngine:
         except KeyError:
             return ProposalResult(ok=False, error=f"目标提示词未注册: {target_prompt_id}")
 
+        collected = self.collect_stats()
         if failure_summary is None:
-            collected = self.collect_stats()
             failure_summary = json.dumps(
                 {
                     "stats": collected["stats"],
@@ -230,6 +232,7 @@ class EvolutionEngine:
             current_template=current.template,
             failure_summary=failure_summary,
         )
+        data: dict[str, Any] | None = None
         try:
             response = await self._get_llm_client().chat_completion(
                 [
@@ -239,10 +242,12 @@ class EvolutionEngine:
                 max_tokens=2048,
                 temperature=0.2,
             )
+            data = self._extract_json(response.get("content", ""))
         except Exception as e:  # noqa: BLE001 - LLM 不可用属环境信号
-            return ProposalResult(ok=False, error=f"LLM 不可用: {type(e).__name__}")
+            if not allow_rule_fallback:
+                return ProposalResult(ok=False, error=f"LLM 不可用: {type(e).__name__}")
+            data = self._build_rule_fallback_proposal(current.template, collected, reason=type(e).__name__)
 
-        data = self._extract_json(response.get("content", ""))
         if not isinstance(data, dict) or not str(data.get("template", "")).strip():
             return ProposalResult(ok=False, error="提案输出非法（缺少 template）")
 
@@ -276,6 +281,39 @@ class EvolutionEngine:
             version=next_version,
             rationale=record["rationale"],
         )
+
+    @staticmethod
+    def _build_rule_fallback_proposal(
+        current_template: str,
+        collected: dict[str, Any],
+        *,
+        reason: str = "",
+    ) -> dict[str, str]:
+        """离线/无远程 LLM 时，基于案例库失败分布生成带物理策略指令的确定性提案。"""
+        from app.ai.prompts.policy import _POLICY_BLOCK_RE, parse_repair_policy
+
+        stats = collected.get("stats") or {}
+        top_classes = collected.get("top_failure_classes") or []
+        by_code = stats.get("by_code") or {}
+        cur_policy = parse_repair_policy(current_template)
+        # 若高频失败含不稳定切削/颤振，适度收紧安全余量（每次 -0.03，最低 0.85）
+        has_unstable = any("UNSTABLE" in str(k).upper() for k in by_code) or any(
+            "UNSTABLE" in str(k).upper() for k in top_classes
+        )
+        new_margin = round(max(0.85, cur_policy.stepdown_margin - (0.03 if has_unstable else 0.02)), 2)
+        base_body = _POLICY_BLOCK_RE.sub("", current_template).strip()
+        focus_codes = "、".join(str(k) for k in top_classes[:3]) or "安全边界与结构完整性"
+        guidance = (
+            f"\n\n[演进增强规则 | 针对高频问题：{focus_codes}]\n"
+            f"1. 优先保留程序号、坐标系 G54-G59 与 M30 结束符，禁止静默删减退刀安全高度。\n"
+            f"2. 对贴线超限特征执行保守分层余量（stepdown_margin={new_margin}）。\n"
+            f"[POLICY: stepdown_recovery=true; stepdown_margin={new_margin}; "
+            f"max_recovery_layers={cur_policy.max_recovery_layers}; strict_m30_guard=true]"
+        )
+        return {
+            "template": base_body + guidance,
+            "rationale": f"[rule_fallback:{reason or 'offline'}] 基于案例分布({focus_codes})收紧分层安全余量至 {new_margin}",
+        }
 
     # ------------------------------------------------------------------
     # 3. 审核：promote（含门控）/ reject / rollback
@@ -402,7 +440,12 @@ class EvolutionEngine:
     # 4. 循环入口与报告
     # ------------------------------------------------------------------
 
-    async def run_loop(self, target_prompt_id: str = DEFAULT_TARGET_PROMPT_ID) -> LoopResult:
+    async def run_loop(
+        self,
+        target_prompt_id: str = DEFAULT_TARGET_PROMPT_ID,
+        *,
+        allow_rule_fallback: bool = False,
+    ) -> LoopResult:
         """演化循环：统计 →（可选）提案 →（可选自动门控发布）→ 报告。"""
         collected = self.collect_stats()
         result = LoopResult(ok=True, **collected)
@@ -410,6 +453,7 @@ class EvolutionEngine:
         proposal = await self.propose(
             target_prompt_id=target_prompt_id,
             failure_summary=json.dumps(collected, ensure_ascii=False),
+            allow_rule_fallback=allow_rule_fallback,
         )
         if proposal.ok:
             result.proposal = proposal.to_dict()

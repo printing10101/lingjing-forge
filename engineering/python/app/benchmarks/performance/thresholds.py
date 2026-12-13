@@ -143,7 +143,7 @@ def is_within_threshold(metric: str, value: float) -> bool:
         return True
     if "max" in t:
         return value <= t["max"]
-    for key, limit in t.items():
+    for limit in t.values():
         if value > limit:
             return False
     return True
@@ -179,3 +179,19 @@ def check_violations(results: dict[str, float]) -> list[dict[str, str]]:
                     }
                 )
     return violations
+
+
+def compute_percentiles(times: list[float]) -> dict[str, float]:
+    """计算延迟分位数统计（p50/p95/p99/mean/min/max，毫秒保留 3 位小数）."""
+    if not times:
+        return {}
+    times_sorted = sorted(times)
+    n = len(times_sorted)
+    return {
+        "p50": round(times_sorted[int(n * 0.50)], 3),
+        "p95": round(times_sorted[min(int(n * 0.95), n - 1)], 3),
+        "p99": round(times_sorted[min(int(n * 0.99), n - 1)], 3),
+        "mean": round(sum(times_sorted) / n, 3),
+        "min": round(times_sorted[0], 3),
+        "max": round(times_sorted[-1], 3),
+    }

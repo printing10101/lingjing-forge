@@ -205,10 +205,10 @@ async def get_activity_brief():
         tasks = await task_manager.list_tasks(limit=100)
         brief["task_total"] = len(tasks)
         brief["task_running"] = sum(
-            1 for t in tasks if getattr(t, "status", None) is not None and getattr(t, "status").value == "running"
+            1 for t in tasks if getattr(t, "status", None) is not None and t.status.value == "running"
         )
         brief["task_failed"] = sum(
-            1 for t in tasks if getattr(t, "status", None) is not None and getattr(t, "status").value == "failed"
+            1 for t in tasks if getattr(t, "status", None) is not None and t.status.value == "failed"
         )
     except Exception as e:
         logger.warning("聚合任务简报失败: %s", e, exc_info=True)

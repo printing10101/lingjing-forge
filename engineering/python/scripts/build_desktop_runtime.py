@@ -399,7 +399,7 @@ def main() -> int:
             log(f"移除 {name.name}（chromadb 分布式专用，桌面单机无需）")
 
         pyc_n = 0
-        for root, dirs, _files in os.walk(sp_dst, topdown=True):
+        for root, dirs, files in os.walk(sp_dst, topdown=True):
             for d in list(dirs):
                 if d == "__pycache__":
                     p = Path(root) / d
@@ -408,7 +408,7 @@ def main() -> int:
                         dirs.remove(d)
                     except OSError:
                         pass
-            for f in os.listdir(root):
+            for f in files:
                 if f.endswith(".pyc"):
                     try:
                         os.unlink(Path(root) / f)

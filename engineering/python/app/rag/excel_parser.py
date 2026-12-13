@@ -165,9 +165,7 @@ def _extract_table_from_sheet(ws: Any, sheet_idx: int, sheet_name: str) -> dict[
         headers = data[0]
 
         # 剩余行作为数据
-        rows = []
-        for row_data in data[1:]:
-            rows.append(row_data)
+        rows = list(data[1:])
 
         table_info = {
             "sheet_index": sheet_idx,

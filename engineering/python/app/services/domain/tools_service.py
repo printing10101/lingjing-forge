@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import select, func, or_
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.database.connection import get_sessionmaker
+from app.database.connection import require_sessionmaker as _get_session
 from app.database.models.tool import Tool
 
 logger = logging.getLogger(__name__)
@@ -135,14 +135,6 @@ SEED_TOOLS = [
         "cost": 150.0,
     },
 ]
-
-
-def _get_session():
-    """获取异步 sessionmaker，若数据库未配置则抛出 RuntimeError。"""
-    sessionmaker = get_sessionmaker()
-    if sessionmaker is None:
-        raise RuntimeError("数据库未配置，请设置 DB_URL 环境变量")
-    return sessionmaker
 
 
 def _row_to_dict(t: Tool) -> dict:

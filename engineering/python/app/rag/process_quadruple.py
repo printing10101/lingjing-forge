@@ -675,7 +675,7 @@ class ProcessQuadrupleIndex:
         feature = feature.strip().lower()
         with self._lock:
             seen: set[str] = set()
-            for (f, p), _ in self._by_feature_process.items():
+            for (f, p) in self._by_feature_process.keys():
                 if f == feature:
                     seen.add(p)
             return sorted(seen)

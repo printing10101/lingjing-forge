@@ -383,7 +383,7 @@ async def update_task_status(
         )
 
     if new_status == EnhancedTaskStatus.IN_PROGRESS and not task.are_blockers_resolved(
-        set(tid for tid, t in checker._task_map.items() if t.status == EnhancedTaskStatus.COMPLETED)
+        {tid for tid, t in checker._task_map.items() if t.status == EnhancedTaskStatus.COMPLETED}
     ):
         return error(
             code=ErrorCode.INVALID_REQUEST,

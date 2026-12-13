@@ -28,7 +28,93 @@ from typing import Any
 CODE_RE = re.compile(r"\b([GM])\s*(\d+(?:\.\d+)?)\b", re.IGNORECASE)
 XY_RE = re.compile(r"X\s*(-?\d+(?:\.\d+)?)\s*Y\s*(-?\d+(?:\.\d+)?)")
 DRILL_RE = re.compile(r"\bG\s*(8[1-9])\b")
+TOOL_RE = re.compile(r"\bT\s*0*(\d+)\b", re.IGNORECASE)
+H_REG_RE = re.compile(r"\bH\s*0*(\d+)\b", re.IGNORECASE)
+D_REG_RE = re.compile(r"\bD\s*0*(\d+)\b", re.IGNORECASE)
+WCS_RE = re.compile(r"\bG\s*(5[4-9](?:\.\d+)?)\b", re.IGNORECASE)
+CUT_OR_CYCLE_RE = re.compile(r"\bG\s*(?:0?[123]|7[346]|8[1-9])\b", re.IGNORECASE)
 DEFAULT_TOL_MM = 1e-3
+
+
+def _strip_comments(line: str) -> str:
+    """移除行内括号注释与分号注释，避免注释中的关键字干扰状态提取。"""
+    no_paren = re.sub(r"\([^)]*\)", "", line)
+    return no_paren.split(";", 1)[0].strip()
+
+
+def _extract_state_events(program_text: str) -> dict[str, Any]:
+    """提取与切削几何分层管理的状态与辅助事件（换刀、刀补建立/取消与时机、WCS、退刀模式）。"""
+    tool_changes: list[int] = []
+    length_comp_events: list[dict[str, Any]] = []
+    radius_comp_events: list[dict[str, Any]] = []
+    wcs_codes: set[str] = set()
+    retract_modes: list[str] = []
+    relief_cycles: int = 0
+
+    seen_cutting = False
+    length_active = False
+    radius_active = False
+
+    for raw_line in program_text.splitlines():
+        line = _strip_comments(raw_line)
+        if not line:
+            continue
+
+        codes = [f"{letter.upper()}{float(num):g}" for letter, num in CODE_RE.findall(line)]
+        code_set = set(codes)
+        phase = "in_cut" if seen_cutting else "pre_cut"
+
+        # 换刀事件（仅记录含 M06 或独立 T 指令；避免注释污染后误匹配）
+        t_match = TOOL_RE.search(line)
+        if t_match and ("M6" in code_set or not CUT_OR_CYCLE_RE.search(line)):
+            tool_changes.append(int(t_match.group(1)))
+
+        # WCS 坐标系
+        for wcs in WCS_RE.findall(line):
+            wcs_codes.add(f"G{float(wcs):g}")
+
+        # 长度补偿（G43/G44 建立 + H 偏置号，G49 仅在激活后作为成对取消事件记录）
+        for code in codes:
+            if code in ("G43", "G44"):
+                h_match = H_REG_RE.search(line)
+                h_reg = int(h_match.group(1)) if h_match else None
+                length_comp_events.append({"code": code, "register": h_reg, "phase": phase})
+                length_active = True
+            elif code == "G49" and length_active:
+                length_comp_events.append({"code": "G49", "register": None, "phase": phase})
+                length_active = False
+
+        # 半径补偿（G41/G42 建立 + D 偏置号，G40 仅在激活后作为成对取消事件记录）
+        for code in codes:
+            if code in ("G41", "G42"):
+                d_match = D_REG_RE.search(line)
+                d_reg = int(d_match.group(1)) if d_match else None
+                radius_comp_events.append({"code": code, "register": d_reg, "phase": phase})
+                radius_active = True
+            elif code == "G40" and radius_active:
+                radius_comp_events.append({"code": "G40", "register": None, "phase": phase})
+                radius_active = False
+
+        # 固定循环退刀平面（G98/G99）与让刀精镗（G76）
+        for code in codes:
+            if code in ("G98", "G99"):
+                retract_modes.append(code)
+            elif code == "G76":
+                relief_cycles += 1
+
+        if CUT_OR_CYCLE_RE.search(line):
+            seen_cutting = True
+
+    return {
+        "tool_changes": tool_changes,
+        "length_comp_events": length_comp_events,
+        "length_comp_unclosed": length_active,
+        "radius_comp_events": radius_comp_events,
+        "radius_comp_unclosed": radius_active,
+        "wcs_codes": sorted(wcs_codes),
+        "retract_modes": retract_modes,
+        "relief_cycles": relief_cycles,
+    }
 
 
 def _xy_positions(program_text: str) -> list[tuple[float, float]]:
@@ -60,7 +146,7 @@ def _code_set(program_text: str) -> set[str]:
     found = set()
     for line in program_text.splitlines():
         stripped = line.strip()
-        if not stripped or stripped.startswith("(") or stripped.startswith(";"):
+        if not stripped or stripped.startswith(("(", ";")):
             continue
         for letter, number in CODE_RE.findall(stripped):
             found.add(f"{letter.upper()}{float(number):g}")
@@ -125,6 +211,48 @@ def compare_programs(
     src_drill, tgt_drill = _drill_cycle_count(source_text), _drill_cycle_count(target_text)
     add("drill_cycles", src_drill == tgt_drill, f"source={src_drill} target={tgt_drill}")
 
+    # 分层状态与辅助事件比对（换刀、刀补建立/取消与时机、坐标系、退刀/让刀模式）
+    src_state = _extract_state_events(source_text)
+    tgt_state = _extract_state_events(target_text)
+
+    add(
+        "tool_change_sequence",
+        src_state["tool_changes"] == tgt_state["tool_changes"],
+        f"source={src_state['tool_changes']} target={tgt_state['tool_changes']}",
+    )
+    add(
+        "wcs_codes",
+        src_state["wcs_codes"] == tgt_state["wcs_codes"],
+        f"source={src_state['wcs_codes']} target={tgt_state['wcs_codes']}",
+    )
+    add(
+        "length_comp_sequence",
+        src_state["length_comp_events"] == tgt_state["length_comp_events"],
+        f"source={src_state['length_comp_events']} target={tgt_state['length_comp_events']}",
+    )
+    add(
+        "radius_comp_sequence",
+        (
+            src_state["radius_comp_events"] == tgt_state["radius_comp_events"]
+            and src_state["radius_comp_unclosed"] == tgt_state["radius_comp_unclosed"]
+        ),
+        (
+            f"source={src_state['radius_comp_events']} (unclosed={src_state['radius_comp_unclosed']}) "
+            f"target={tgt_state['radius_comp_events']} (unclosed={tgt_state['radius_comp_unclosed']})"
+        ),
+    )
+    add(
+        "retract_and_relief_modes",
+        (
+            src_state["retract_modes"] == tgt_state["retract_modes"]
+            and src_state["relief_cycles"] == tgt_state["relief_cycles"]
+        ),
+        (
+            f"retract source={src_state['retract_modes']} target={tgt_state['retract_modes']}; "
+            f"G76 source={src_state['relief_cycles']} target={tgt_state['relief_cycles']}"
+        ),
+    )
+
     src_codes, tgt_codes = _code_set(source_text), _code_set(target_text)
     dialect = {"only_in_source": sorted(src_codes - tgt_codes),
                "only_in_target": sorted(tgt_codes - src_codes)}
@@ -139,6 +267,7 @@ def compare_programs(
         "tol_mm": tol_mm,
         "checks": [check.to_dict() for check in checks],
         "dialect_differences": dialect,
+        "state_events": {"source": src_state, "target": tgt_state},
         "summary": {
             "segments": {"source": len(src), "target": len(tgt)},
             "failed": [check.name for check in checks if check.status == "fail"],

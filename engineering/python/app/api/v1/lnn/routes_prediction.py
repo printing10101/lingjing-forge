@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING, Any
 
 
 from fastapi import APIRouter, Depends, Header, Request
@@ -27,7 +28,7 @@ from app.models.schemas import (
     LNNStreamingConfig,
 )
 from app.tasks.task_manager import TaskType
-from app.ai.lnn.inference.predictor import LNNPredictor, PredictionResult
+from app.ai.lnn.inference.predictor_types import PredictionResult
 from app.audit.audit_log import AIModule, UserDecision, OperationStatus
 
 from app.api.v1.lnn import dependencies as _lnn_deps
@@ -43,6 +44,20 @@ from app.api.v1.lnn.services import (
     run_batch_inference_v2,
 )
 from app.api.v1.lnn.routes_training import _log_task_exception
+
+if TYPE_CHECKING:
+    from app.ai.lnn.inference.predictor import LNNPredictor as _LNNPredictorType
+
+LNNPredictor: Any = None
+
+
+def _get_lnn_predictor_cls():
+    """延迟加载 LNNPredictor（避免服务启动阶段导入 torch）。"""
+    if LNNPredictor is not None:
+        return LNNPredictor
+    from app.ai.lnn.inference.predictor import LNNPredictor as _Cls
+
+    return _Cls
 
 logger = logging.getLogger(__name__)
 
@@ -80,11 +95,11 @@ def _validate_predict_request(body: LNNPredictRequest, model_info) -> dict | Non
     return None
 
 
-def _load_model_for_predict(model_name: str) -> LNNPredictor:
+def _load_model_for_predict(model_name: str) -> "_LNNPredictorType":
     """从缓存或注册表加载 LNNPredictor（缓存未命中时构建并写入）。"""
     predictor = model_cache.get(model_name)
     if predictor is None:
-        predictor = LNNPredictor.from_registry(
+        predictor = _get_lnn_predictor_cls().from_registry(
             registry=model_registry,
             model_name=model_name,
             use_amp=True,
@@ -94,7 +109,7 @@ def _load_model_for_predict(model_name: str) -> LNNPredictor:
     return predictor
 
 
-async def _run_inference(predictor: LNNPredictor, body: LNNPredictRequest):
+async def _run_inference(predictor: "_LNNPredictorType", body: LNNPredictRequest):
     """执行推理；返回 (PredictionResult, None) 或 (None, error_response)。
 
     H9 修复：predict() 是同步阻塞调用（可能耗时数百毫秒），使用
@@ -422,7 +437,7 @@ def _build_streaming_predictor(
 
     predictor = model_cache.get(model_name)
     if predictor is None:
-        predictor = LNNPredictor.from_registry(
+        predictor = _get_lnn_predictor_cls().from_registry(
             registry=model_registry,
             model_name=model_name,
             use_amp=True,

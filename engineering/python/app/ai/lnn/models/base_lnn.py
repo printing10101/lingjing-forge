@@ -98,7 +98,6 @@ class BaseLNNModel(ABC):
     @abstractmethod
     def build(self) -> None:
         """构建模型结构，子类必须实现"""
-        pass
 
     @abstractmethod
     def forward(self, x: np.ndarray) -> np.ndarray:
@@ -111,7 +110,6 @@ class BaseLNNModel(ABC):
         Returns:
             模型输出 (batch_size, output_dim)
         """
-        pass
 
     @abstractmethod
     def predict(self, x: np.ndarray) -> np.ndarray:
@@ -124,7 +122,6 @@ class BaseLNNModel(ABC):
         Returns:
             预测结果
         """
-        pass
 
     def predict_with_confidence(self, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """
@@ -377,7 +374,6 @@ class BaseLNNModel(ABC):
 
     def _sync_from_torch(self, torch_model) -> None:
         """从PyTorch模型同步权重回NumPy模型（子类应重写此方法）"""
-        pass
 
     @abstractmethod
     def _train_step(
@@ -399,7 +395,6 @@ class BaseLNNModel(ABC):
         Returns:
             当前step的loss
         """
-        pass
 
     @abstractmethod
     def _validate(self, val_data: np.ndarray, val_labels: np.ndarray) -> float:
@@ -413,7 +408,6 @@ class BaseLNNModel(ABC):
         Returns:
             验证损失
         """
-        pass
 
     def evaluate(
         self,

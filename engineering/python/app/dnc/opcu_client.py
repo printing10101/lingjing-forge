@@ -17,20 +17,46 @@ OPC UA 客户端实现
 """
 
 import asyncio
+import importlib.util
 import logging
+from pathlib import Path
 from typing import Any
 from collections.abc import Callable
 from datetime import datetime, timezone
 
 from app.utils.retry import retry_with_backoff
 
-try:
-    from asyncua import Client
+# IEC 62443 传输安全策略与模式白名单
+SUPPORTED_SECURITY_MODES: frozenset[str] = frozenset({"None", "Sign", "SignAndEncrypt"})
+SUPPORTED_SECURITY_POLICIES: frozenset[str] = frozenset(
+    {
+        "Basic256Sha256",
+        "Aes128_Sha256_RsaOaep",
+        "Aes256_Sha256_RsaPss",
+    }
+)
 
-    OPCUA_AVAILABLE = True
-except ImportError:
-    OPCUA_AVAILABLE = False
+# 延迟导入 asyncua.Client（避免服务启动阶段加载 protocol schema ~250ms），
+# 保留 OPCUA_AVAILABLE 与模块级 Client 变量以兼容既有判断与测试 patch。
+OPCUA_AVAILABLE = importlib.util.find_spec("asyncua") is not None
+Client: Any = None
+if not OPCUA_AVAILABLE:
     logging.warning("OPC UA 依赖未安装，请运行: pip install asyncua")
+
+
+def _get_opcua_client_cls() -> Any:
+    """按需导入 asyncua.Client。"""
+    global Client, OPCUA_AVAILABLE
+    if Client is not None:
+        return Client
+    try:
+        from asyncua import Client as _Client
+
+        Client = _Client
+        return Client
+    except ImportError as exc:
+        OPCUA_AVAILABLE = False
+        raise RuntimeError("OPC UA 依赖未安装，请运行: pip install asyncua") from exc
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +104,11 @@ class OPCUAClient:
         nc_program_node_template: str = "NCProgram/{program_name}",
         heartbeat_node_id: str | None = None,
         failure_callback: Callable | None = None,
+        security_policy: str | None = None,
+        security_mode: str = "SignAndEncrypt",
+        client_cert_path: str | None = None,
+        client_key_path: str | None = None,
+        server_cert_path: str | None = None,
     ):
         """
         初始化 OPC UA 客户端
@@ -93,9 +124,32 @@ class OPCUAClient:
             nc_program_node_template: NC 程序节点模板，含 {program_name} 占位符
             heartbeat_node_id: 心跳探测节点 ID，用于真实连接检测（如 "ns=0;i=2258"）
             failure_callback: 失败告警回调，签名 callback(operation_name, error, attempt)
+            security_policy: IEC 62443 传输加密策略（如 "Basic256Sha256"）
+            security_mode: OPC UA 安全模式（"SignAndEncrypt" / "Sign" / "None"）
+            client_cert_path: 客户端 X.509 证书路径（启用 security_policy 时必填）
+            client_key_path: 客户端私钥路径（启用 security_policy 时必填）
+            server_cert_path: 可选服务端信任证书路径
         """
         if not OPCUA_AVAILABLE:
             raise RuntimeError("OPC UA 依赖未安装，请运行: pip install asyncua")
+
+        if security_mode not in SUPPORTED_SECURITY_MODES:
+            raise ValueError(
+                f"不支持的 OPC UA security_mode={security_mode!r}，可选: {sorted(SUPPORTED_SECURITY_MODES)}"
+            )
+        if security_policy is not None and security_policy not in SUPPORTED_SECURITY_POLICIES:
+            raise ValueError(
+                f"不支持的 OPC UA security_policy={security_policy!r}，可选: {sorted(SUPPORTED_SECURITY_POLICIES)}"
+            )
+        if security_policy is not None:
+            if not client_cert_path or not client_key_path:
+                raise ValueError("启用 OPC UA 安全策略时必须同时提供 client_cert_path 与 client_key_path（fail-closed）")
+            if not Path(client_cert_path).is_file():
+                raise FileNotFoundError(f"OPC UA 客户端证书不存在: {client_cert_path}")
+            if not Path(client_key_path).is_file():
+                raise FileNotFoundError(f"OPC UA 客户端私钥不存在: {client_key_path}")
+            if server_cert_path and not Path(server_cert_path).is_file():
+                raise FileNotFoundError(f"OPC UA 服务端证书不存在: {server_cert_path}")
 
         self.endpoint = endpoint
         self.username = username
@@ -113,6 +167,38 @@ class OPCUAClient:
         self.nc_program_node_template = nc_program_node_template
         self.heartbeat_node_id = heartbeat_node_id
         self.failure_callback = failure_callback
+        # IEC 62443 传输安全配置
+        self.security_policy = security_policy
+        self.security_mode = security_mode
+        self.client_cert_path = client_cert_path
+        self.client_key_path = client_key_path
+        self.server_cert_path = server_cert_path
+
+    def _build_security_string(self) -> str | None:
+        """构造 asyncua.Client.set_security_string 参数（未启用策略返回 None）。"""
+        if not self.security_policy:
+            return None
+        parts = [
+            self.security_policy,
+            self.security_mode,
+            str(self.client_cert_path),
+            str(self.client_key_path),
+        ]
+        if self.server_cert_path:
+            parts.append(str(self.server_cert_path))
+        return ",".join(parts)
+
+    async def _create_configured_client(self, timeout: float) -> Any:
+        """构造并配置认证与 IEC 62443 安全信道的底层 OPC UA 客户端。"""
+        client = _get_opcua_client_cls()(url=self.endpoint)
+        client.timeout = timeout
+        security_str = self._build_security_string()
+        if security_str is not None:
+            await client.set_security_string(security_str)
+        if self.username and self.password:
+            client.set_user(self.username)
+            client.set_password(self.password)
+        return client
 
     async def __aenter__(self):
         """异步上下文管理器入口"""
@@ -165,11 +251,7 @@ class OPCUAClient:
                     # 工业连接重建期清理异常：记录 debug 日志便于排查资源泄漏，不阻塞重连
                     logger.debug("OPC UA 旧连接 disconnect 失败（重连清理）: %s", close_err)
                 self.client = None
-            self.client = Client(url=self.endpoint)
-            self.client.timeout = timeout
-            if self.username and self.password:
-                self.client.set_user(self.username)
-                self.client.set_password(self.password)
+            self.client = await self._create_configured_client(timeout)
             await asyncio.wait_for(self.client.connect(), timeout=timeout)
             self.connected = True
             logger.info("OPC UA 连接成功: %s", self.endpoint)
@@ -220,11 +302,7 @@ class OPCUAClient:
         logger.warning("OPC UA 连接已断开，尝试重新连接...")
 
         async def _do_reconnect():
-            self.client = Client(url=self.endpoint)
-            self.client.timeout = DEFAULT_OPCUA_TIMEOUT_SEC
-            if self.username and self.password:
-                self.client.set_user(self.username)
-                self.client.set_password(self.password)
+            self.client = await self._create_configured_client(DEFAULT_OPCUA_TIMEOUT_SEC)
             await asyncio.wait_for(self.client.connect(), timeout=DEFAULT_OPCUA_TIMEOUT_SEC)
             self.connected = True
             logger.info("OPC UA 重连成功: %s", self.endpoint)

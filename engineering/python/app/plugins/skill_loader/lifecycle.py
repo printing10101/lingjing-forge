@@ -119,8 +119,8 @@ class SkillFileWatcher:
         rel = os.path.relpath(file_path, self.skills_dir).replace("\\", "/")
         if rel.startswith("global/"):
             return SkillLevel.GLOBAL
-        elif rel.startswith("projects/") or rel.startswith("project/"):
+        elif rel.startswith(("projects/", "project/")):
             return SkillLevel.PROJECT
-        elif rel.startswith("agents/") or rel.startswith("agent/"):
+        elif rel.startswith(("agents/", "agent/")):
             return SkillLevel.AGENT
         return SkillLevel.GLOBAL

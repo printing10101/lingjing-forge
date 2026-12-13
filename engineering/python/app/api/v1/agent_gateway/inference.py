@@ -28,9 +28,9 @@ from app.agent.middleware import (
     agent_audit_log,
 )
 from app.api.v1.agent_gateway._state import (
-    LNNPredictor,
     PredictionResult,
     agent_model_cache,
+    get_lnn_predictor_cls,
     model_registry,
     orchestrator,
 )
@@ -159,7 +159,13 @@ async def agent_predict(request: Request, body: AgentPredictRequest):
 
         predictor = agent_model_cache.get(body.model_name)
         if predictor is None:
-            predictor = LNNPredictor.from_registry(
+            predictor_cls = get_lnn_predictor_cls()
+            if predictor_cls is None:
+                return error(
+                    code=ErrorCode.SERVICE_UNAVAILABLE,
+                    message="LNN 推理引擎不可用",
+                )
+            predictor = predictor_cls.from_registry(
                 registry=model_registry,
                 model_name=body.model_name,
                 use_amp=True,

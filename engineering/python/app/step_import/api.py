@@ -479,7 +479,7 @@ async def delete_import_file(file_name: str) -> dict:
             message=safe["message"],
             detail=safe.get("detail"),
         )
-    except (OSError, ValueError, RuntimeError, TypeError, KeyError) as e:
+    except KeyError as e:
         # 兜底：API 入口必须捕获所有异常以避免 5xx 直接抛给客户端
         safe = safe_error_message(e, context="step_import.delete_unexpected")
         logger.exception("删除文件未预期错误 | error_id=%s", safe.get("error_id"))

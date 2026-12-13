@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import logging
 import logging.config
 import os
@@ -134,6 +135,16 @@ def get_state_file_path() -> str:
 _LNN_ENV = os.environ.get("LNN_ENVIRONMENT", os.environ.get("ENVIRONMENT", "development")).lower()
 _DOCS_DISABLED = _LNN_ENV == "production"
 
+@asynccontextmanager
+async def _app_lifespan(_app: FastAPI):
+    """FastAPI lifespan 上下文：委托给 startup_event / shutdown_event（保留向后兼容）。"""
+    await startup_event()
+    try:
+        yield
+    finally:
+        await shutdown_event()
+
+
 app = FastAPI(
     title="灵境制造 API",
     version="2.8.0",
@@ -141,6 +152,7 @@ app = FastAPI(
     docs_url=None if _DOCS_DISABLED else "/api/docs",
     redoc_url=None if _DOCS_DISABLED else "/api/redoc",
     openapi_url=None if _DOCS_DISABLED else "/api/openapi.json",
+    lifespan=_app_lifespan,
 )
 
 shutdown_handler = GracefulShutdownHandler(app=app, state_file_path=STATE_FILE_PATH)
@@ -157,8 +169,7 @@ _IDLE_AUTO_SHUTDOWN_ENABLED = os.environ.get("LNN_IDLE_AUTO_SHUTDOWN", "true").l
 IDLE_TIMEOUT_SECONDS = 1800
 
 
-# 生命周期事件
-@app.on_event("startup")
+# 生命周期函数（由 _app_lifespan 调用；保留函数名以兼容现有测试）
 async def startup_event():
     # CORS 安全配置验证：通配符 * 与 allow_credentials=True 同时使用属于
     # 严重安全风险，必须在进程绑定端口之前完成强制校验。校验失败时
@@ -359,7 +370,6 @@ async def startup_event():
     logger.info("State file path: %s", STATE_FILE_PATH)
 
 
-@app.on_event("shutdown")
 async def shutdown_event():
     ring_log.append(
         "system_event",

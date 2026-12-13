@@ -25,6 +25,7 @@ from collections.abc import Sequence
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.database.sync_session import open_sync_session
 from app.knowledge_graph.graph_store import GraphStore
 from app.knowledge_graph.models import KGEdge, KGNode
 from app.knowledge_graph.repository import (
@@ -70,12 +71,7 @@ class GraphPersistence:
 
     def _session(self) -> "Session":
         """获取一个新 Session。"""
-        if self._session_factory is not None:
-            return self._session_factory()
-        factory = get_sync_sessionmaker()
-        if factory is None:
-            raise RuntimeError("Database not configured: set DB_URL or inject session_factory")
-        return factory()
+        return open_sync_session(self._session_factory, get_sessionmaker=get_sync_sessionmaker)
 
     # ============================================================== schema ops
 

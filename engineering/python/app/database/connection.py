@@ -273,6 +273,14 @@ async def get_db_sessionmaker() -> async_sessionmaker | None:
     return _singletons.get_sessionmaker()
 
 
+def require_sessionmaker() -> async_sessionmaker:
+    """获取异步 sessionmaker，若数据库未配置则抛出 RuntimeError。"""
+    sessionmaker = get_sessionmaker()
+    if sessionmaker is None:
+        raise RuntimeError("数据库未配置")
+    return sessionmaker
+
+
 async def get_db() -> AsyncSession:  # type: ignore[misc]
     """FastAPI 依赖：yield 一个 :class:`AsyncSession`，请求结束自动关闭。
 

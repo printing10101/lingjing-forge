@@ -439,7 +439,7 @@ class GCodePreprocessor(BasePreprocessor):
         instructions = []
         for line_num, line in enumerate(gcode.strip().split("\n"), 1):
             line = line.strip()
-            if not line or line.startswith("(") or line.startswith(";"):
+            if not line or line.startswith(("(", ";")):
                 continue
             tokens = self._instruction_pattern.findall(line)
             if tokens:

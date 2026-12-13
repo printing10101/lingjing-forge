@@ -147,7 +147,7 @@ new Chart(trendCtx, {{
 </script>
 
 <div class="footer">
-  灵境制造 V4 性能基准测试系统 | {timestamp}
+  灵境制造 性能基准测试系统 | {timestamp}
 </div>
 </body>
 </html>"""

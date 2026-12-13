@@ -16,7 +16,6 @@ from app.api.v1.nl2cad.prompts import (
     USER_PROMPT_TEMPLATE,
     REFINEMENT_PROMPT,
 )
-from app.cad.cadquery_gen import CadQueryGenerator
 from app.cad.parametric_model import extract_parameters
 
 logger = logging.getLogger(__name__)
@@ -27,7 +26,20 @@ class NL2CADService:
 
     def __init__(self) -> None:
         self._llm_client: BaseLLMClient | None = None
-        self._cad_generator = CadQueryGenerator()
+        self._cad_generator_instance: Any = None
+
+    @property
+    def _cad_generator(self) -> Any:
+        """Lazily import & instantiate CadQueryGenerator to avoid loading OCP/VTK on app startup."""
+        if self._cad_generator_instance is None:
+            from app.cad.cadquery_gen import CadQueryGenerator
+
+            self._cad_generator_instance = CadQueryGenerator()
+        return self._cad_generator_instance
+
+    @_cad_generator.setter
+    def _cad_generator(self, value: Any) -> None:
+        self._cad_generator_instance = value
 
     async def _get_llm_client(self) -> BaseLLMClient:
         """Get or create LLM client."""

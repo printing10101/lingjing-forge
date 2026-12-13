@@ -32,7 +32,6 @@ logger = logging.getLogger(__name__)
 class FeedbackLoopError(Exception):
     """回灌流程异常"""
 
-    pass
 
 
 class FeedbackTask:

@@ -192,8 +192,27 @@ def _tool_failure_stats_query(**_: Any) -> dict[str, Any]:
     return get_failure_case_store().stats()
 
 
+def _tool_force_field_diagnose_runout(
+    vibration_3ch: list | str = "",
+    n_teeth: int = 4,
+    imbalance_warn_threshold: float = 0.12,
+    imbalance_critical_threshold: float = 0.20,
+    **_: Any,
+) -> dict[str, Any]:
+    """无编码器 4x+1x 消歧逐齿跳动过载诊断（未标定模式下仅输出振动包络与不均度）。"""
+    from app.services.force_field_diagnosis import diagnose_runout_from_vibration
+
+    data = json.loads(vibration_3ch) if isinstance(vibration_3ch, str) else vibration_3ch
+    return diagnose_runout_from_vibration(
+        data,
+        n_teeth=int(n_teeth),
+        imbalance_warn_threshold=float(imbalance_warn_threshold),
+        imbalance_critical_threshold=float(imbalance_critical_threshold),
+    )
+
+
 def create_default_registry() -> ToolRegistry:
-    """默认制造工具集（五个，全部为确定性 CPU 工具，无 LLM 依赖）。"""
+    """默认制造工具集（六个，全部为确定性 CPU 工具，无 LLM 依赖）。"""
     registry = ToolRegistry()
     registry.register(
         Tool(
@@ -247,6 +266,19 @@ def create_default_registry() -> ToolRegistry:
             description="查询生成链路失败案例统计（一次通过率、按来源/错误码分布）",
             params={},
             fn=_tool_failure_stats_query,
+        )
+    )
+    registry.register(
+        Tool(
+            name="force_field_diagnose_runout",
+            description="无编码器 4x+1x 消歧逐齿跳动过载诊断：输入三向单转振动波形，输出各齿峰值、不均度与降载建议",
+            params={
+                "vibration_3ch": "三向单转振动波形 JSON 数组或列表，形状 (3, N_angles) 或 (N_cycles, 3, N_angles)",
+                "n_teeth": "铣刀齿数，默认 4",
+                "imbalance_warn_threshold": "警告不均度阈值，默认 0.12",
+                "imbalance_critical_threshold": "严重过载阈值，默认 0.20",
+            },
+            fn=_tool_force_field_diagnose_runout,
         )
     )
     return registry

@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import select, func, delete, or_
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.database.connection import get_sessionmaker
+from app.database.connection import require_sessionmaker as _get_session
 from app.database.models import Document
 
 logger = logging.getLogger(__name__)
@@ -20,14 +20,6 @@ logger = logging.getLogger(__name__)
 
 # 所有合法的文档分类（用于 list_categories 确保零计数分类也返回）
 VALID_CATEGORIES = ["工艺规范", "SOP标准", "设备手册", "质量标准", "材料参数"]
-
-
-def _get_session():
-    """获取异步 sessionmaker，若数据库未配置则抛出 RuntimeError。"""
-    sessionmaker = get_sessionmaker()
-    if sessionmaker is None:
-        raise RuntimeError("数据库未配置")
-    return sessionmaker
 
 
 async def list_documents(

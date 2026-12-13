@@ -68,7 +68,7 @@ def build_vendor_review_packet(pdf: bytes, manifest: dict, supplement: dict) -> 
             "source_url": manifest["url"],
             "document_sha256": manifest["sha256"],
             "page": min(page for fact in facts for page in fact.pdf_pages),
-            "parameter_units": {key: "mm/rev" for key in candidate["parameters"]},
+            "parameter_units": dict.fromkeys(candidate["parameters"], "mm/rev"),
             "applicability": "；".join(descriptions),
             "verification_method": "原文哈希核对及页码目视核对；补充资料只供人工审核，尚未完成现场工艺确认。",
             "unresolved": blockers,

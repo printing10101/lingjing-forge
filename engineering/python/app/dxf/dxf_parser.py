@@ -23,10 +23,15 @@ from pathlib import Path
 from typing import Any
 from collections.abc import Callable
 
-import ezdxf
-
 from app.dxf.exceptions import DxfParseError, DxfFormatError
 from app.utils.utils import safe_file_path
+
+
+def _get_ezdxf():
+    """延迟导入 ezdxf，避免应用启动阶段急切加载 (~530ms)。"""
+    import ezdxf
+
+    return ezdxf
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +145,7 @@ class DxfParser:
         if result.file_size > 100 * 1024 * 1024:
             result.warnings.append(f"DXF文件过大({result.file_size / 1024 / 1024:.1f}MB)，解析可能需要较长时间")
 
+        ezdxf = _get_ezdxf()
         try:
             doc = ezdxf.readfile(str(path))
         except ezdxf.DXFStructureError as e:

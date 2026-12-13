@@ -59,7 +59,7 @@ def _resolve_model_config() -> tuple[str, int]:
         model_name = raw
         # 尝试从预设表中匹配完整模型名以获取默认维度
         default_dim = DEFAULT_DIM
-        for _alias, (full_name, dim) in _MODEL_PRESETS.items():
+        for (full_name, dim) in _MODEL_PRESETS.values():
             if full_name == model_name:
                 default_dim = dim
                 break

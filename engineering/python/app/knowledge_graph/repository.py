@@ -26,7 +26,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.database.sync_session import get_sync_sessionmaker
+from app.database.sync_session import get_sync_sessionmaker, open_sync_session
 from app.knowledge_graph.models import Base, KGEdge, KGNode
 
 logger = logging.getLogger(__name__)
@@ -89,12 +89,7 @@ class KnowledgeGraphRepository:
 
     def _session(self) -> "Session":
         """获取一个新 Session。"""
-        if self._session_factory is not None:
-            return self._session_factory()
-        factory = get_sync_sessionmaker()
-        if factory is None:
-            raise RuntimeError("Database not configured: set DB_URL or inject session_factory")
-        return factory()
+        return open_sync_session(self._session_factory, get_sessionmaker=get_sync_sessionmaker)
 
     # ----------------------------------------------------------------- schema
 

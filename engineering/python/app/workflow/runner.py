@@ -38,11 +38,6 @@ from datetime import datetime, timezone
 from typing import Any
 from collections.abc import AsyncIterator
 
-try:
-    import networkx as nx
-except ImportError:  # pragma: no cover
-    nx = None
-
 from app.contracts.task import (
     Artifact,
     IWorkflowRunner,
@@ -57,6 +52,16 @@ from app.workflow.dag_store import DAGStore, get_dag_store
 from app.workflow.validator import validate_or_raise
 
 logger = logging.getLogger(__name__)
+
+
+def _get_nx():
+    """延迟导入 networkx，避免应用启动阶段加载 (~700ms)。"""
+    try:
+        import networkx as nx
+
+        return nx
+    except ImportError:  # pragma: no cover
+        return None
 
 
 # 默认配置常量
@@ -472,6 +477,7 @@ class WorkflowRunner(IWorkflowRunner):
 
     def _build_graph(self, spec: WorkflowSpec):
         """构建 networkx.DiGraph。"""
+        nx = _get_nx()
         if nx is None:
             raise RuntimeError("networkx 未安装，无法构建 DAG")
         g = nx.DiGraph()
@@ -612,6 +618,7 @@ class WorkflowRunner(IWorkflowRunner):
 
         注意：此函数会修改 ``graph``（移除被跳过的节点）。
         """
+        nx = _get_nx()
         if nx is None:
             return
         # 收集所有下游节点（含间接）

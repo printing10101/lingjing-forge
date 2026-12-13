@@ -316,7 +316,7 @@ class ValidationCalibrator:
                 signal_rms = ds_data.get("signal_rms", {})
                 common_signals: dict = {}
                 for u_signal, u_rms in signal_rms.items():
-                    for _, bosch_data in bosch_thresholds.items():
+                    for bosch_data in bosch_thresholds.values():
                         bosch_vib = bosch_data.get("vibration", {})
                         axis_map = {
                             "vibration_x": "x_axis",

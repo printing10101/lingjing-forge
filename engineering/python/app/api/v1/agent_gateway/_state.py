@@ -10,8 +10,10 @@ P3-2：将原 ``agent_gateway.py`` 中的模块级可变全局状态
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import logging
 
+from app.ai.lnn.inference.predictor_types import PredictionResult  # noqa: F401 (re-exported for inference.py)
 from app.dependencies import get_model_registry_service
 
 logger = logging.getLogger(__name__)
@@ -22,15 +24,25 @@ MAX_CONCURRENT_TRAINING = 3
 # SSE 心跳超时（秒）：超过此时间无事件则发送 heartbeat 注释帧保持连接
 SSE_HEARTBEAT_TIMEOUT = 30.0
 
-# torch 相关模块：桌面版可能没有 torch，条件导入
-TORCH_AVAILABLE = False
-try:
-    from app.ai.lnn.inference.predictor import LNNPredictor, PredictionResult
+# torch 相关模块：桌面版可能没有 torch，条件探测，避免启动阶段急切导入 torch
+TORCH_AVAILABLE = importlib.util.find_spec("torch") is not None
+LNNPredictor = None
 
-    TORCH_AVAILABLE = True
-except ImportError:
-    LNNPredictor = None  # type: ignore
-    PredictionResult = None  # type: ignore
+
+def get_lnn_predictor_cls():
+    """按需导入 LNNPredictor，保留 _state.LNNPredictor 兼容性。"""
+    global LNNPredictor, TORCH_AVAILABLE
+    if LNNPredictor is not None:
+        return LNNPredictor
+    try:
+        from app.ai.lnn.inference.predictor import LNNPredictor as _Cls
+
+        LNNPredictor = _Cls
+        TORCH_AVAILABLE = True
+        return LNNPredictor
+    except ImportError:
+        TORCH_AVAILABLE = False
+        return None
 
 
 class TrainingCoordinator:

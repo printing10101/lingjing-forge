@@ -25,11 +25,19 @@ import copy
 from contextlib import contextmanager
 import re
 import threading
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import networkx as nx
+if TYPE_CHECKING:
+    import networkx as nx
 
 logger = logging.getLogger(__name__)
+
+
+def _get_nx():
+    """延迟导入 networkx，避免应用启动阶段加载 (~765ms)。"""
+    import networkx as nx
+
+    return nx
 
 
 # 常量与校验
@@ -90,7 +98,7 @@ class GraphStore:
     def __init__(self, auto_load: bool = True) -> None:
         # 使用 MultiDiGraph：允许 (source, target) 之间存在多条不同
         # ``edge_type`` 的关系（普通 DiGraph 仅允许一条边）。
-        self._graph: nx.MultiDiGraph = nx.MultiDiGraph()
+        self._graph: nx.MultiDiGraph = _get_nx().MultiDiGraph()
         # 并发保护：NetworkX MultiDiGraph 非线程安全，单例在多请求间共享时
         # 必须用锁保护所有读写操作，避免并发损坏图数据结构。使用 RLock 以
         # 允许同线程内嵌套加锁（例如持久化方法内部调用查询方法）。

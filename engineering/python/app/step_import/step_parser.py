@@ -11,10 +11,19 @@ import logging
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import cadquery as cq
+if TYPE_CHECKING:
+    import cadquery as cq
 
 logger = logging.getLogger(__name__)
+
+
+def _get_cq():
+    """延迟导入 cadquery，避免应用启动阶段加载 OCCT/VTK (~2.5s)。"""
+    import cadquery as cq
+
+    return cq
 
 
 @dataclass
@@ -90,7 +99,7 @@ class StepParser:
         CadQuery的importStep返回Workplane，需要调用.val()
         获取底层的Solid/Compound对象以访问Volume/BoundingBox等方法。
         """
-        if isinstance(result, cq.Workplane):
+        if isinstance(result, _get_cq().Workplane):
             val = result.val()
             if val is None:
                 raise StepParseError("STEP文件中未找到有效几何体")
@@ -128,7 +137,7 @@ class StepParser:
         start_time = time.perf_counter()
 
         try:
-            raw_result = cq.importers.importStep(str(file_path))
+            raw_result = _get_cq().importers.importStep(str(file_path))
         except (OSError, ValueError, RuntimeError, TypeError) as e:
             # cadquery STEP 导入涉及 C++ OCCT 绑定，捕获核心错误类型
             logger.error("STEP文件解析失败: %s", e, exc_info=True)
@@ -180,7 +189,7 @@ class StepParser:
         if not file_path.exists():
             raise StepParseError(f"文件不存在: {file_path}")
         try:
-            raw_result = cq.importers.importStep(str(file_path))
+            raw_result = _get_cq().importers.importStep(str(file_path))
             return self._extract_shape(raw_result)
         except (RuntimeError, ValueError, TypeError, OSError, AttributeError) as import_err:
             # 导入流程任何环节失败都包装为业务异常，包含原始 cause

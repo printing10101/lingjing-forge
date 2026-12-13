@@ -234,55 +234,49 @@ def load_class_from_file(
         stem = path.stem
         module_name = f"plugin_{stem}" if not stem.startswith("plugin_") else stem
 
-    # 把 plugin_dir 加入 sys.path（与 legacy loader 一致）
-    path_added = False
+    # 把 plugin_dir 加入 sys.path（与 legacy loader 一致）；
+    # 不主动移除 plugin_dir，避免破坏插件后续相对导入，
+    # 重复加载同名插件时通过 sys.modules 清理已处理。
     if plugin_dir is not None:
         plugin_dir_str = str(Path(plugin_dir).resolve())
         if plugin_dir_str not in sys.path:
             sys.path.insert(0, plugin_dir_str)
-            path_added = True
 
+    # 重复加载时先移除旧模块，确保最新代码生效
+    if module_name in sys.modules:
+        del sys.modules[module_name]
+
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    if spec is None or spec.loader is None:
+        raise EntrypointLoadError(
+            str(file_path),
+            f"无法创建模块 spec: {path}",
+        )
+
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
     try:
-        # 重复加载时先移除旧模块，确保最新代码生效
-        if module_name in sys.modules:
-            del sys.modules[module_name]
+        spec.loader.exec_module(module)
+    except Exception as e:
+        # 加载失败时清理 sys.modules
+        sys.modules.pop(module_name, None)
+        raise EntrypointLoadError(
+            str(file_path),
+            f"模块执行失败: {e}",
+        ) from e
 
-        spec = importlib.util.spec_from_file_location(module_name, path)
-        if spec is None or spec.loader is None:
-            raise EntrypointLoadError(
-                str(file_path),
-                f"无法创建模块 spec: {path}",
-            )
-
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[module_name] = module
-        try:
-            spec.loader.exec_module(module)
-        except Exception as e:
-            # 加载失败时清理 sys.modules
-            sys.modules.pop(module_name, None)
-            raise EntrypointLoadError(
-                str(file_path),
-                f"模块执行失败: {e}",
-            ) from e
-
-        cls = getattr(module, class_name, None)
-        if cls is None:
-            raise EntrypointLoadError(
-                str(file_path),
-                f"模块中不存在类 '{class_name}'",
-            )
-        if not isinstance(cls, type):
-            raise EntrypointLoadError(
-                str(file_path),
-                f"'{class_name}' 不是类（type={type(cls).__name__}）",
-            )
-        return cls
-    finally:
-        # 不主动移除 sys.path 中的 plugin_dir，避免破坏插件后续相对导入
-        # 重复加载同名插件时通过 sys.modules 清理已处理
-        if path_added and False:
-            pass
+    cls = getattr(module, class_name, None)
+    if cls is None:
+        raise EntrypointLoadError(
+            str(file_path),
+            f"模块中不存在类 '{class_name}'",
+        )
+    if not isinstance(cls, type):
+        raise EntrypointLoadError(
+            str(file_path),
+            f"'{class_name}' 不是类（type={type(cls).__name__}）",
+        )
+    return cls
 
 
 def load_plugin_class(

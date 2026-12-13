@@ -144,7 +144,7 @@ class AsyncTaskManager(
         # 通知所有正在运行的任务取消：set cancel event 让任务协程在下一个
         # await 点退出。任务协程应通过 ``is_cancelled(task_id)`` 检查并优雅退出。
         cancel_count = 0
-        for task_id, event in self._cancel_events.items():
+        for event in self._cancel_events.values():
             if not event.is_set():
                 event.set()
                 cancel_count += 1

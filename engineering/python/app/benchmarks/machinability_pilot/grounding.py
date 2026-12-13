@@ -134,7 +134,7 @@ def select_static_cards(
         if re.search(pattern, text, re.IGNORECASE):
             matched_api.extend(api_hits)
             idiom_ids.extend(idiom_hits)
-    ordered = [n for n in dict.fromkeys(matched_api + BASE_API_NAMES)][:max_api]
+    ordered = list(dict.fromkeys(matched_api + BASE_API_NAMES))[:max_api]
     selected_api = [api_cards[n] for n in ordered if n in api_cards]
     selected_idioms = [c for c in idiom_cards if c["id"] in set(idiom_ids)]
     return {"api": selected_api, "idioms": selected_idioms}

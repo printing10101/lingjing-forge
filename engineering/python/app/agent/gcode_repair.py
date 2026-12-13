@@ -110,6 +110,12 @@ def apply_text_repairs(
     return applied
 
 
+def _is_comment_or_blank(line: str) -> bool:
+    """判断一行是否为纯空白或纯注释行（与 SafetyValidator 有效行口径一致）。"""
+    cleaned = re.sub(r"\([^)]*\)", "", line).split(";", 1)[0].strip()
+    return not cleaned
+
+
 def clamp_negative_feed_line(gcode: str, target_line: int | None) -> tuple[str, str]:
     """把第 target_line 个有效行（跳过空行/注释）中的负进给取绝对值。
 
@@ -121,8 +127,7 @@ def clamp_negative_feed_line(gcode: str, target_line: int | None) -> tuple[str, 
     lines = gcode.split("\n")
     effective = 0
     for i, ln in enumerate(lines):
-        stripped = ln.strip()
-        if not stripped or stripped.startswith(";"):
+        if _is_comment_or_blank(ln):
             continue
         effective += 1
         if target_line is not None and effective != target_line:
@@ -152,8 +157,7 @@ def clamp_feed_range_line(gcode: str, target_line: int | None, recommended: floa
     lines = gcode.split("\n")
     effective = 0
     for i, ln in enumerate(lines):
-        stripped = ln.strip()
-        if not stripped or stripped.startswith(";"):
+        if _is_comment_or_blank(ln):
             continue
         effective += 1
         if target_line is not None and effective != target_line:

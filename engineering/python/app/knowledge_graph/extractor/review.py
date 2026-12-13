@@ -444,9 +444,7 @@ class ReviewManager:
         ):
             review.overall_status = ReviewStatus.NEEDS_REVISION
             return
-        if not statuses:
-            review.overall_status = ReviewStatus.APPROVED
-        elif all(s == ReviewStatus.APPROVED for s in statuses):
+        if not statuses or all(s == ReviewStatus.APPROVED for s in statuses):
             review.overall_status = ReviewStatus.APPROVED
         elif any(s == ReviewStatus.NEEDS_REVISION for s in statuses):
             review.overall_status = ReviewStatus.NEEDS_REVISION

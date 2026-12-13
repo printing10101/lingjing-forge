@@ -46,6 +46,7 @@ ignore = [
 "engineering/python/app/ai/lnn/engine.py" = ["E203"]
 "engineering/python/app/cad/cadquery_gen.py" = ["E203", "E402"]
 "engineering/python/app/audit/audit_log.py" = ["E203"]
+"engineering/python/app/simulation/cutting_force/predictor.py" = ["E402"]
 "engineering/python/alembic/versions/be7e8d82d196_initial_schema.py" = ["E501", "W291"]
 "research/quantization/quantizer.py" = ["E203"]
 

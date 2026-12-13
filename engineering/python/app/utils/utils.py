@@ -430,7 +430,7 @@ class MetricsCollector:
         for label_val, values in data.items():
             if not values:
                 continue
-            bucket_counts = {b: 0.0 for b in buckets}
+            bucket_counts = dict.fromkeys(buckets, 0.0)
             for v in values:
                 for b in buckets:
                     if v <= b:

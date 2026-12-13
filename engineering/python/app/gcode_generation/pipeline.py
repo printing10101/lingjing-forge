@@ -284,8 +284,19 @@ class GCodeGenerationPipeline:
             recovery_applied = False
             recovery_stepdown: float | None = None
             effective_results = report.feature_results
-            if not base_result.is_valid and all("颤振预测结果为不稳定" in msg for msg in base_result.errors):
-                decision = compute_stepdown_recovery(report.feature_results)
+            from app.ai.prompts.policy import resolve_active_repair_policy
+
+            repair_policy = resolve_active_repair_policy()
+            if (
+                repair_policy.stepdown_recovery
+                and not base_result.is_valid
+                and all("颤振预测结果为不稳定" in msg for msg in base_result.errors)
+            ):
+                decision = compute_stepdown_recovery(
+                    report.feature_results,
+                    margin=repair_policy.stepdown_margin,
+                    max_layers=repair_policy.max_recovery_layers,
+                )
                 if decision.recoverable and decision.max_stepdown_mm is not None:
                     logger.info(
                         "任务 %s 触发降参重试：unstable=%d, max_stepdown=%.3fmm",

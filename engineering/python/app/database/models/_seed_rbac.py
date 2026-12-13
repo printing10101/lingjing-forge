@@ -31,7 +31,7 @@ async def _upgrade_rbac_permissions(session) -> None:
     try:
         # 1. 一次性加载所有已存在权限的 (code, id) 映射
         existing_rows = (await session.execute(select(Permission.code, Permission.id))).all()
-        existing_map: dict[str, int] = {code: pid for code, pid in existing_rows}
+        existing_map: dict[str, int] = dict(existing_rows)
 
         # 2. 补全缺失的 Permission 记录
         new_perm_added = False

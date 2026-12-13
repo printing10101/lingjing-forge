@@ -12,18 +12,10 @@ from typing import Any, cast
 from sqlalchemy import select, func, delete
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.database.connection import get_sessionmaker
+from app.database.connection import require_sessionmaker as _get_session
 from app.database.models import ProcessRoute, ProcessStep
 
 logger = logging.getLogger(__name__)
-
-
-def _get_session():
-    """获取异步 sessionmaker，若数据库未配置则抛出 RuntimeError。"""
-    sessionmaker = get_sessionmaker()
-    if sessionmaker is None:
-        raise RuntimeError("数据库未配置")
-    return sessionmaker
 
 
 async def list_process_routes(

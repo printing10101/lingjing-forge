@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import uuid
-from typing import Any
+from typing import Any, NoReturn
 
 logger = logging.getLogger(__name__)
 
@@ -56,3 +56,21 @@ def safe_error_message(
     if is_debug_mode():
         payload["detail"] = f"{type(exc).__name__}: {exc}"
     return payload
+
+
+def raise_internal_http_error(
+    exc: BaseException,
+    *,
+    context: str,
+    fallback: str,
+    status_code: int = 500,
+) -> NoReturn:
+    """统一的 HTTPException 5xx 包装：避免将内部异常细节泄露给客户端。"""
+    from fastapi import HTTPException
+
+    safe = safe_error_message(exc, context=context, fallback=fallback)
+    headers = {"X-Error-ID": safe.get("error_id", "")}
+    detail: Any = safe.get("message")
+    if "detail" in safe:
+        detail = f"{safe['message']} ({safe['detail']})"
+    raise HTTPException(status_code=status_code, detail=detail, headers=headers)

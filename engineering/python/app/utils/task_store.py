@@ -243,3 +243,24 @@ class InMemoryTaskStore:
     def export_lock(self) -> threading.Lock:
         """导出操作锁。"""
         return self._export_lock
+
+
+def persist_skipped_features(
+    store: Any,
+    task_id: str,
+    skipped: list[dict[str, Any]],
+    *,
+    log: logging.Logger | None = None,
+) -> None:
+    """持久化跳过的特征列表到任务工作区（便于工程师回溯）。"""
+    task = store.get_task(task_id)
+    if task is None:
+        return
+    path = Path(task.workspace_dir) / f"{task_id}_skipped_features.json"
+    try:
+        path.write_text(
+            json.dumps(skipped, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except OSError as e:
+        (log or logger).warning("跳过特征列表持久化失败 %s: %s", task_id, e)

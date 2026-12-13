@@ -56,6 +56,7 @@ from app.chatter_prediction.predictor_adapter import (
     PredictorAdapterError,
 )
 from app.core.safe_errors import safe_error_message
+from app.utils.task_store import persist_skipped_features
 
 if TYPE_CHECKING:
     from app.config import ChatterPredictionConfig
@@ -300,7 +301,7 @@ class ChatterPredictionPipeline:
 
             # 5. 持久化跳过列表
             if skipped:
-                self._persist_skipped_features(task_id, skipped)
+                persist_skipped_features(self._store, task_id, skipped, log=logger)
 
             # 6. 构造 disclaimer
             prediction_method = self._resolve_prediction_method(analytical_count, nn_count, fb_count)
@@ -641,16 +642,3 @@ class ChatterPredictionPipeline:
             chatter_report_ready=chatter_report_ready,
         )
 
-    def _persist_skipped_features(self, task_id: str, skipped: list[dict[str, Any]]) -> None:
-        """持久化跳过的特征列表（便于工程师回溯）。"""
-        task = self._store.get_task(task_id)
-        if task is None:
-            return
-        path = Path(task.workspace_dir) / f"{task_id}_skipped_features.json"
-        try:
-            path.write_text(
-                json.dumps(skipped, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
-        except OSError as e:
-            logger.warning("跳过特征列表持久化失败 %s: %s", task_id, e)

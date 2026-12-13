@@ -171,9 +171,9 @@ class ToolpathParser:
 
         for line in gcode_text.splitlines():
             stripped = line.strip()
-            if not stripped or stripped.startswith("(") or stripped.startswith(";"):
+            if not stripped or stripped.startswith(("(", ";")):
                 continue
-            if stripped.startswith("%") or stripped.startswith("O"):
+            if stripped.startswith(("%", "O")):
                 continue
 
             # Heidenhain 特殊指令过滤：跳过非运动指令行
@@ -216,7 +216,7 @@ class ToolpathParser:
             if self.controller_type == "heidenhain":
                 upper = stripped.upper()
                 # 检查是否是 L 指令（线性移动）
-                if upper.startswith("L ") or upper.startswith("L\t"):
+                if upper.startswith(("L ", "L\t")):
                     # 判断是快速移动还是切削移动
                     if "FMAX" in upper:
                         move_type: str | None = "rapid"

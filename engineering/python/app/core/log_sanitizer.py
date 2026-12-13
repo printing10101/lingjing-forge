@@ -145,19 +145,17 @@ class LogSanitizer:
     ]
 
     USER_INPUT_MAX_LENGTH = 50
+    _APPDATA_PATTERN = re.compile(r"\\([^\\]+)\\AppData")
 
     def __init__(self):
-        self._compiled_patterns = []
-        for pattern in self.PROCESS_PARAM_PATTERNS:
-            self._compiled_patterns.append(re.compile(pattern, re.IGNORECASE))
-
-        self._api_key_compiled_patterns = []
-        for pattern in self.API_KEY_PATTERNS:
-            self._api_key_compiled_patterns.append(re.compile(pattern))
-
-        self._path_compiled_patterns = []
-        for pattern in self.PATH_PATTERNS:
-            self._path_compiled_patterns.append(re.compile(pattern))
+        self._compiled_patterns = [re.compile(p, re.IGNORECASE) for p in self.PROCESS_PARAM_PATTERNS]
+        self._api_key_compiled_patterns = [re.compile(p) for p in self.API_KEY_PATTERNS]
+        self._path_compiled_patterns = [re.compile(p) for p in self.PATH_PATTERNS]
+        self._process_param_keys_lower = frozenset(k.lower() for k in self.PROCESS_PARAM_KEYS)
+        self._file_content_keys_lower = frozenset(k.lower() for k in self.FILE_CONTENT_KEYS)
+        self._api_key_keys_lower = frozenset(k.lower() for k in self.API_KEY_KEYS)
+        self._config_keys_lower = frozenset(k.lower() for k in self.CONFIG_KEYS)
+        self._user_input_keys_lower = frozenset(k.lower() for k in self.USER_INPUT_KEYS)
 
         try:
             self._current_user: str | None = getpass.getuser()
@@ -221,26 +219,21 @@ class LogSanitizer:
         return text
 
     def _is_process_param_key(self, key: str) -> bool:
-        key_lower = key.lower()
         # 分隔符归一化：连字符/点与下划线等价（cutting-speed / feed.rate 均识别）
-        key_normalized = key_lower.replace("-", "_").replace(".", "_")
-        return key_normalized in [k.lower() for k in self.PROCESS_PARAM_KEYS]
+        key_normalized = key.lower().replace("-", "_").replace(".", "_")
+        return key_normalized in self._process_param_keys_lower
 
     def _is_file_content_key(self, key: str) -> bool:
-        key_lower = key.lower()
-        return key_lower in [k.lower() for k in self.FILE_CONTENT_KEYS]
+        return key.lower() in self._file_content_keys_lower
 
     def _is_api_key_key(self, key: str) -> bool:
-        key_lower = key.lower()
-        return key_lower in [k.lower() for k in self.API_KEY_KEYS]
+        return key.lower() in self._api_key_keys_lower
 
     def _is_config_key(self, key: str) -> bool:
-        key_lower = key.lower()
-        return key_lower in [k.lower() for k in self.CONFIG_KEYS]
+        return key.lower() in self._config_keys_lower
 
     def _is_user_input_key(self, key: str) -> bool:
-        key_lower = key.lower()
-        return key_lower in [k.lower() for k in self.USER_INPUT_KEYS]
+        return key.lower() in self._user_input_keys_lower
 
     def _sanitize_process_param_value(self, key: str, value: Any) -> Any:
         if isinstance(value, dict):
@@ -258,17 +251,15 @@ class LogSanitizer:
         else:
             return value
 
+    @staticmethod
+    def _replace_process_param(match: re.Match[str]) -> str:
+        prefix = match.group(1)
+        unit = match.group(3) if len(match.groups()) >= 3 else ""
+        return f"{prefix}[工艺参数已脱敏] {unit}" if unit else f"{prefix}[工艺参数已脱敏]"
+
     def _sanitize_process_param_patterns(self, text: str) -> str:
         for pattern in self._compiled_patterns:
-            match = pattern.search(text)
-            while match:
-                prefix = match.group(1)
-                unit = match.group(3) if len(match.groups()) >= 3 else ""
-                replacement = f"{prefix}[工艺参数已脱敏]"
-                if unit:
-                    replacement += f" {unit}"
-                text = text[: match.start()] + replacement + text[match.end() :]
-                match = pattern.search(text)
+            text = pattern.sub(self._replace_process_param, text)
         return text
 
     def _sanitize_file_content(self, key: str, value: Any) -> str:
@@ -308,26 +299,23 @@ class LogSanitizer:
             return f"[已脱敏]{value[-4:]}"
         return "[已脱敏]"
 
+    @staticmethod
+    def _replace_api_key(match: re.Match[str]) -> str:
+        prefix = match.group(1)
+        masked_value = match.group(0)[len(prefix) :]
+        if len(masked_value) > 4:
+            return prefix + "[已脱敏]" + masked_value[-4:]
+        return prefix + "[已脱敏]"
+
     def _sanitize_api_key_patterns(self, text: str) -> str:
         for pattern in self._api_key_compiled_patterns:
-            match = pattern.search(text)
-            while match:
-                prefix = match.group(1)
-                full_match = match.group(0)
-                masked_value = full_match[len(prefix) :]
-                if len(masked_value) > 4:
-                    masked_value = "[已脱敏]" + masked_value[-4:]
-                else:
-                    masked_value = "[已脱敏]"
-                text = text[: match.start()] + prefix + masked_value + text[match.end() :]
-                match = pattern.search(text)
+            text = pattern.sub(self._replace_api_key, text)
         return text
 
     def _sanitize_file_paths(self, text: str) -> str:
         for pattern in self._path_compiled_patterns:
             text = pattern.sub(lambda m: m.group(0).split(m.group(1))[0] + "[user]", text)
-        text = re.sub(r"\\([^\\]+)\\AppData", "[user]\\\\AppData", text)
-        return text
+        return self._APPDATA_PATTERN.sub(r"[user]\\AppData", text)
 
 
 sanitizer = LogSanitizer()

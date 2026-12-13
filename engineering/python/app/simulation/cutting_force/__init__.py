@@ -38,28 +38,38 @@ from app.simulation.cutting_force.adaptive_milling import (
     DEFAULT_MAX_FEED_MM_PER_MIN,
 )
 
-# pinn / predictor / trainer 依赖 torch，桌面 MVP 排除 torch 时软降级
-predict_cutting_force: Any
-predict_cutting_force_batch: Any
-try:
-    from app.simulation.cutting_force.pinn import (
-        CuttingForcePINN,
-        PINNLoss,
-        ResidualBlock,
-    )
-    from app.simulation.cutting_force.predictor import (
-        predict_cutting_force as predict_cutting_force,
-        predict_cutting_force_batch as predict_cutting_force_batch,
-    )
+import importlib.util as _importlib_util
 
-    _HAS_TORCH = True
-except ImportError:
-    CuttingForcePINN = None  # type: ignore[assignment,misc]
-    PINNLoss = None  # type: ignore[assignment,misc]
-    ResidualBlock = None  # type: ignore[assignment,misc]
-    predict_cutting_force = None
-    predict_cutting_force_batch = None
-    _HAS_TORCH = False
+# pinn / predictor / trainer 依赖 torch，桌面 MVP 排除 torch 时软降级。
+# 使用 find_spec 轻量探测 torch，避免模块导入阶段急切加载 torch (~4s 冷启动开销)，
+# 真实调用 predict_cutting_force / CuttingForcePINN 时再按需导入。
+_HAS_TORCH: bool = _importlib_util.find_spec("torch") is not None
+
+_LAZY_SUBMODULES: dict[str, tuple[str, str]] = {
+    "CuttingForcePINN": ("app.simulation.cutting_force.pinn", "CuttingForcePINN"),
+    "PINNLoss": ("app.simulation.cutting_force.pinn", "PINNLoss"),
+    "ResidualBlock": ("app.simulation.cutting_force.pinn", "ResidualBlock"),
+    "predict_cutting_force": ("app.simulation.cutting_force.predictor", "predict_cutting_force"),
+    "predict_cutting_force_batch": ("app.simulation.cutting_force.predictor", "predict_cutting_force_batch"),
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name in _LAZY_SUBMODULES:
+        mod_path, attr = _LAZY_SUBMODULES[name]
+        if not _HAS_TORCH:
+            return None
+        try:
+            import importlib
+
+            mod = importlib.import_module(mod_path)
+            val = getattr(mod, attr)
+            globals()[name] = val
+            return val
+        except ImportError:
+            globals()[name] = None
+            return None
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 __all__ = [
     "KienzleParams",

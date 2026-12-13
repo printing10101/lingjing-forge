@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import case, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.database.connection import get_engine, get_sessionmaker
+from app.database.connection import get_engine, require_sessionmaker as _get_session
 from app.database.models import Base, Equipment, EquipmentAlarm, MaintenancePlan
 
 logger = logging.getLogger(__name__)
@@ -36,14 +36,6 @@ _MAINTENANCE_ALLOWED_FIELDS = {
 
 # 合法的告警状态
 _ALARM_VALID_STATUSES = ["未处理", "已确认", "已解决"]
-
-
-def _get_session():
-    """获取异步 sessionmaker，若数据库未配置则抛出 RuntimeError。"""
-    sessionmaker = get_sessionmaker()
-    if sessionmaker is None:
-        raise RuntimeError("数据库未配置")
-    return sessionmaker
 
 
 async def _ensure_tables():

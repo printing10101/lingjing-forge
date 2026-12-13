@@ -118,7 +118,7 @@ def run_all(settings: BenchmarkSettings | None = None) -> int:
     timestamp = time.strftime("%Y%m%d_%H%M%S")
 
     print("=" * 70)
-    print("  灵境制造 V4 性能基准测试套件")
+    print("  灵境制造 性能基准测试套件")
     print("=" * 70)
     print(f"  运行时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"  CI 模式: {settings.ci_mode}")

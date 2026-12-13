@@ -262,7 +262,7 @@ def get_plugin_detail(plugin_id: str):
     except KeyError:
         # 注意：error() 的 message/code 必须按关键字传参（与签名对齐，避免位置错位）。
         return error(code=ErrorCode.NOT_FOUND, message=f"Plugin '{plugin_id}' not found")
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as e:
+    except (ValueError, TypeError, OSError, RuntimeError, AttributeError) as e:
         # 兜底捕获：API 端点统一收口所有未预期的异常
         # 插件操作涉及注册表/沙箱/工作进程，异常族多源
         # 使用安全错误消息，避免泄露内部异常详情
@@ -280,7 +280,7 @@ def enable_plugin(plugin_id: str):
     except KeyError:
         # 注意：error() 的 message/code 必须按关键字传参（与签名对齐，避免位置错位）。
         return error(code=ErrorCode.NOT_FOUND, message=f"Plugin '{plugin_id}' not found")
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as e:
+    except (ValueError, TypeError, OSError, RuntimeError, AttributeError) as e:
         # 兜底捕获：API 端点统一收口所有未预期的异常
         # 插件操作涉及注册表/沙箱/工作进程，异常族多源
         # 使用安全错误消息，避免泄露内部异常详情
@@ -298,7 +298,7 @@ def disable_plugin(plugin_id: str):
     except KeyError:
         # 注意：error() 的 message/code 必须按关键字传参（与签名对齐，避免位置错位）。
         return error(code=ErrorCode.NOT_FOUND, message=f"Plugin '{plugin_id}' not found")
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as e:
+    except (ValueError, TypeError, OSError, RuntimeError, AttributeError) as e:
         # 兜底捕获：API 端点统一收口所有未预期的异常
         # 插件操作涉及注册表/沙箱/工作进程，异常族多源
         # 使用安全错误消息，避免泄露内部异常详情
@@ -316,7 +316,7 @@ def reload_plugin(plugin_id: str):
     except KeyError:
         # 注意：error() 的 message/code 必须按关键字传参（与签名对齐，避免位置错位）。
         return error(code=ErrorCode.NOT_FOUND, message=f"Plugin '{plugin_id}' not found")
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as e:
+    except (ValueError, TypeError, OSError, RuntimeError, AttributeError) as e:
         # 兜底捕获：API 端点统一收口所有未预期的异常
         # 插件操作涉及注册表/沙箱/工作进程，异常族多源
         # 使用安全错误消息，避免泄露内部异常详情
@@ -334,7 +334,7 @@ def uninstall_plugin(plugin_id: str):
     except KeyError:
         # 注意：error() 的 message/code 必须按关键字传参（与签名对齐，避免位置错位）。
         return error(code=ErrorCode.NOT_FOUND, message=f"Plugin '{plugin_id}' not found")
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as e:
+    except (ValueError, TypeError, OSError, RuntimeError, AttributeError) as e:
         # 兜底捕获：API 端点统一收口所有未预期的异常
         # 插件操作涉及注册表/沙箱/工作进程，异常族多源
         # 使用安全错误消息，避免泄露内部异常详情
@@ -359,7 +359,7 @@ def update_plugin_config(
     except KeyError:
         # 注意：error() 的 message/code 必须按关键字传参（与签名对齐，避免位置错位）。
         return error(code=ErrorCode.NOT_FOUND, message=f"Plugin '{plugin_id}' not found")
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as e:
+    except (ValueError, TypeError, OSError, RuntimeError, AttributeError) as e:
         # 兜底捕获：API 端点统一收口所有未预期的异常
         # 插件操作涉及注册表/沙箱/工作进程，异常族多源
         # 使用安全错误消息，避免泄露内部异常详情
@@ -384,7 +384,7 @@ def get_plugin_dependencies(plugin_id: str):
     except KeyError:
         # 注意：error() 的 message/code 必须按关键字传参（与签名对齐，避免位置错位）。
         return error(code=ErrorCode.NOT_FOUND, message=f"Plugin '{plugin_id}' not found")
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as e:
+    except (ValueError, TypeError, OSError, RuntimeError, AttributeError) as e:
         # 兜底捕获：API 端点统一收口所有未预期的异常
         # 插件操作涉及注册表/沙箱/工作进程，异常族多源
         # 使用安全错误消息，避免泄露内部异常详情
@@ -491,7 +491,7 @@ def start_worker(plugin_id: str):
     except KeyError:
         # 注意：error() 的 message/code 必须按关键字传参（与签名对齐，避免位置错位）。
         return error(code=ErrorCode.NOT_FOUND, message=f"Plugin '{plugin_id}' not found")
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as e:
+    except (ValueError, TypeError, OSError, RuntimeError, AttributeError) as e:
         # 兜底捕获：API 端点统一收口所有未预期的异常
         # 插件操作涉及注册表/沙箱/工作进程，异常族多源
         # 使用安全错误消息，避免泄露内部异常详情

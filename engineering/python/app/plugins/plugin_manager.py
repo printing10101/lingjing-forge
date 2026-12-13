@@ -282,7 +282,7 @@ class PluginLoader:
                 raise ImportError(f"Cannot load spec for {entry_point}")
 
             module = importlib.util.module_from_spec(spec)
-            setattr(module, "__plugin_metadata__", metadata)
+            module.__plugin_metadata__ = metadata
 
             spec.loader.exec_module(module)
 

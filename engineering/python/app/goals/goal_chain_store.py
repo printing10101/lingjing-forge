@@ -260,7 +260,7 @@ class GoalChainStore:
             in_progress += sub.in_progress_tasks
 
         direct_tasks = {tid: st for tid, st in task_status_map.items() if self._task_belongs_to_goal(tid, goal_id)}
-        for tid, st in direct_tasks.items():
+        for st in direct_tasks.values():
             if st == "completed":
                 completed += 1
             elif st in ("in_progress", "running", "queued"):

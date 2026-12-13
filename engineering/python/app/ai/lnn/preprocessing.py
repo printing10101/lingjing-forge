@@ -301,7 +301,7 @@ class DataPreprocessor:
             (one-hot编码, 词汇表)
         """
         if vocabulary is None:
-            vocabulary = sorted(list(set(categories)))
+            vocabulary = sorted(set(categories))
 
         vocab_map = {cat: i for i, cat in enumerate(vocabulary)}
         encoded = np.zeros((len(categories), len(vocabulary)))

@@ -207,7 +207,6 @@ class CollisionChecker:
                 bbox = geometry.get_bbox()
             except (AttributeError, TypeError, ValueError) as e:
                 logger.debug("get_bbox() 调用失败: %s", e)
-                pass
         elif isinstance(geometry, dict):
             bbox = geometry.get("bbox") or (
                 (*geometry["min"], *geometry["max"]) if "min" in geometry and "max" in geometry else None

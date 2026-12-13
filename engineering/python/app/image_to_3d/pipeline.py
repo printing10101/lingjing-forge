@@ -482,7 +482,7 @@ class ReconstructionPipeline:
         mesh = trimesh.load(str(input_mesh_path), force="mesh")
         # Scene 对象（多 mesh 容器）需合并为单个 Trimesh
         if isinstance(mesh, trimesh.Scene):
-            mesh = trimesh.util.concatenate([g for g in mesh.geometry.values()])
+            mesh = trimesh.util.concatenate(list(mesh.geometry.values()))
         if len(mesh.vertices) == 0:
             # 空 mesh 直接保存
             mesh.export(str(output_mesh_path))

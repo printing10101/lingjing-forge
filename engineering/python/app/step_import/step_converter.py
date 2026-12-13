@@ -15,9 +15,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import cadquery as cq
-
-from app.step_import.step_parser import StepParseResult, EntityInfo
+from app.step_import.step_parser import StepParseResult, EntityInfo, _get_cq
 
 logger = logging.getLogger(__name__)
 
@@ -143,6 +141,7 @@ class StepConverter:
 
         start = time.perf_counter()
 
+        cq = _get_cq()
         try:
             cq.exporters.export(
                 shape,
@@ -173,15 +172,20 @@ class StepConverter:
         vertex_count = 0
         try:
             if file_size >= 84:
-                stl_path_obj = Path(stl_path)
-                if stl_path_obj.exists():
-                    raw = stl_path_obj.read_bytes()
-                    if raw[:5] == b"solid":
-                        tri_count = raw.count(b"facet normal")
+                with open(stl_path, "rb") as f:
+                    header = f.read(84)
+                    if header[:5] == b"solid":
+                        # 流式分块统计 ASCII STL 面片数，避免整文件读入内存
+                        tri_count = header.count(b"facet normal")
+                        tail = header[max(0, len(header) - 12) :]
+                        while chunk := f.read(65536):
+                            buf = tail + chunk
+                            tri_count += buf.count(b"facet normal") - tail.count(b"facet normal")
+                            tail = buf[-12:]
                         face_count = tri_count
                         vertex_count = tri_count * 3
                     else:
-                        tri_count = int.from_bytes(raw[80:84], "little")
+                        tri_count = int.from_bytes(header[80:84], "little")
                         face_count = tri_count
                         vertex_count = tri_count * 3
         except (OSError, ValueError, TypeError, AttributeError) as face_err:
@@ -219,7 +223,7 @@ class StepConverter:
         start = time.perf_counter()
 
         try:
-            cq.exporters.export(shape, str(brep_path), exportType="BREP")
+            _get_cq().exporters.export(shape, str(brep_path), exportType="BREP")
         except (OSError, ValueError, RuntimeError, TypeError) as e:
             raise RuntimeError(f"BREP导出失败: {e}") from e
 

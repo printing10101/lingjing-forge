@@ -114,7 +114,7 @@ def _section_polygons(mesh: trimesh.Trimesh, height: float) -> list[np.ndarray]:
     section = mesh.section(plane_origin=[0, 0, height], plane_normal=[0, 0, 1])
     if section is None:
         return []
-    to_2d = getattr(section, "to_planar", None) or getattr(section, "to_2D")
+    to_2d = getattr(section, "to_planar", None) or section.to_2D
     path2, _ = to_2d()
     rings = []
     for ring in path2.discrete[: PILOT_PARAMS["waterline_max_rings_per_level"]]:

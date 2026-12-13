@@ -6,9 +6,80 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from app.process_planning.operation_sequencer import OperationPlan
+
+_RE_X = re.compile(r"X([+-]?\d*\.?\d+)")
+_RE_Y = re.compile(r"Y([+-]?\d*\.?\d+)")
+_RE_Z = re.compile(r"Z([+-]?\d*\.?\d+)")
+_RE_S = re.compile(r"S(\d+)")
+_RE_F = re.compile(r"F([+-]?\d*\.?\d+)")
+_RE_G_CODE = re.compile(r"G\d+")
+_RE_G_NUM = re.compile(r"G(\d+)")
+_RE_M_NUM = re.compile(r"M(\d+)")
+
+_MACHINE_LIMITS = {
+    "x_min": -500.0,
+    "x_max": 500.0,
+    "y_min": -400.0,
+    "y_max": 400.0,
+    "z_min": -300.0,
+    "z_max": 300.0,
+}
+_SPINDLE_LIMITS = {"min_rpm": 50, "max_rpm": 24000}
+_FEED_LIMITS = {"min_rate": 10.0, "max_rate": 20000.0}
+
+_KNOWN_G_CODES = frozenset(
+    {
+        "00",
+        "01",
+        "02",
+        "03",
+        "04",
+        "17",
+        "18",
+        "19",
+        "20",
+        "21",
+        "28",
+        "40",
+        "41",
+        "42",
+        "43",
+        "49",
+        "53",
+        "54",
+        "55",
+        "56",
+        "57",
+        "58",
+        "59",
+        "80",
+        "81",
+        "82",
+        "83",
+        "84",
+        "85",
+        "86",
+        "87",
+        "88",
+        "89",
+        "90",
+        "91",
+        "92",
+        "94",
+        "95",
+        "96",
+        "97",
+        "98",
+        "99",
+    }
+)
+_KNOWN_M_CODES = frozenset(
+    {"00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "19", "30", "98", "99"}
+)
 
 
 def validate_gcode_syntax(program_text: str, controller_type: str) -> list[str]:
@@ -47,106 +118,68 @@ def validate_gcode_syntax(program_text: str, controller_type: str) -> list[str]:
         if "END PGM" not in last_line:
             errors.append("Heidenhain: 缺少END PGM标记")
 
-    # 2. 机床行程极限验证
-    # 定义典型机床行程限制（可根据实际机床配置调整）
-    MACHINE_LIMITS = {
-        "x_min": -500.0,
-        "x_max": 500.0,
-        "y_min": -400.0,
-        "y_max": 400.0,
-        "z_min": -300.0,
-        "z_max": 300.0,
-    }
-
-    import re
+    # 2-5. 单趟扫描非注释行，按原检查顺序归并错误（保持报错顺序完全一致）
+    travel_errors: list[str] = []
+    param_errors: list[str] = []
+    rapid_errors: list[str] = []
+    g_codes: set[str] = set()
 
     for line_num, line in enumerate(lines, 1):
         stripped = line.strip()
-        if not stripped or stripped.startswith(";") or stripped.startswith("("):
+        if not stripped:
+            continue
+        g_codes.update(_RE_G_CODE.findall(stripped))
+        if stripped.startswith((";", "(")):
             continue
 
-        # 提取坐标值
-        x_match = re.search(r"X([+-]?\d*\.?\d+)", stripped)
-        y_match = re.search(r"Y([+-]?\d*\.?\d+)", stripped)
-        z_match = re.search(r"Z([+-]?\d*\.?\d+)", stripped)
-
+        x_match = _RE_X.search(stripped)
         if x_match:
             x_val = float(x_match.group(1))
-            if x_val < MACHINE_LIMITS["x_min"] or x_val > MACHINE_LIMITS["x_max"]:
-                errors.append(
-                    f"第{line_num}行: X坐标{x_val:.3f}超出机床行程范围[{MACHINE_LIMITS['x_min']}, {MACHINE_LIMITS['x_max']}]"
+            if x_val < _MACHINE_LIMITS["x_min"] or x_val > _MACHINE_LIMITS["x_max"]:
+                travel_errors.append(
+                    f"第{line_num}行: X坐标{x_val:.3f}超出机床行程范围[{_MACHINE_LIMITS['x_min']}, {_MACHINE_LIMITS['x_max']}]"
                 )
 
+        y_match = _RE_Y.search(stripped)
         if y_match:
             y_val = float(y_match.group(1))
-            if y_val < MACHINE_LIMITS["y_min"] or y_val > MACHINE_LIMITS["y_max"]:
-                errors.append(
-                    f"第{line_num}行: Y坐标{y_val:.3f}超出机床行程范围[{MACHINE_LIMITS['y_min']}, {MACHINE_LIMITS['y_max']}]"
+            if y_val < _MACHINE_LIMITS["y_min"] or y_val > _MACHINE_LIMITS["y_max"]:
+                travel_errors.append(
+                    f"第{line_num}行: Y坐标{y_val:.3f}超出机床行程范围[{_MACHINE_LIMITS['y_min']}, {_MACHINE_LIMITS['y_max']}]"
                 )
 
+        z_match = _RE_Z.search(stripped)
         if z_match:
             z_val = float(z_match.group(1))
-            if z_val < MACHINE_LIMITS["z_min"] or z_val > MACHINE_LIMITS["z_max"]:
-                errors.append(
-                    f"第{line_num}行: Z坐标{z_val:.3f}超出机床行程范围[{MACHINE_LIMITS['z_min']}, {MACHINE_LIMITS['z_max']}]"
+            if z_val < _MACHINE_LIMITS["z_min"] or z_val > _MACHINE_LIMITS["z_max"]:
+                travel_errors.append(
+                    f"第{line_num}行: Z坐标{z_val:.3f}超出机床行程范围[{_MACHINE_LIMITS['z_min']}, {_MACHINE_LIMITS['z_max']}]"
                 )
+            if (stripped.startswith(("G00", "G0 "))) and z_val < 0:
+                rapid_errors.append(f"第{line_num}行: G00快速移动到Z{z_val:.3f}，可能导致碰撞")
 
-    # 3. 切削参数物理约束验证
-    # 典型机床参数限制
-    SPINDLE_LIMITS = {"min_rpm": 50, "max_rpm": 24000}
-    FEED_LIMITS = {"min_rate": 10.0, "max_rate": 20000.0}
-
-    for line_num, line in enumerate(lines, 1):
-        stripped = line.strip()
-        if not stripped or stripped.startswith(";") or stripped.startswith("("):
-            continue
-
-        # 检查主轴转速
-        s_match = re.search(r"S(\d+)", stripped)
+        s_match = _RE_S.search(stripped)
         if s_match:
             rpm = int(s_match.group(1))
-            if rpm < SPINDLE_LIMITS["min_rpm"] or rpm > SPINDLE_LIMITS["max_rpm"]:
-                errors.append(
-                    f"第{line_num}行: 主轴转速{rpm}RPM超出安全范围[{SPINDLE_LIMITS['min_rpm']}, {SPINDLE_LIMITS['max_rpm']}]"
+            if rpm < _SPINDLE_LIMITS["min_rpm"] or rpm > _SPINDLE_LIMITS["max_rpm"]:
+                param_errors.append(
+                    f"第{line_num}行: 主轴转速{rpm}RPM超出安全范围[{_SPINDLE_LIMITS['min_rpm']}, {_SPINDLE_LIMITS['max_rpm']}]"
                 )
 
-        # 检查进给速度
-        f_match = re.search(r"F([+-]?\d*\.?\d+)", stripped)
+        f_match = _RE_F.search(stripped)
         if f_match:
             feed = float(f_match.group(1))
-            if feed < FEED_LIMITS["min_rate"] or feed > FEED_LIMITS["max_rate"]:
-                errors.append(
-                    f"第{line_num}行: 进给速度{feed:.1f}mm/min超出安全范围[{FEED_LIMITS['min_rate']}, {FEED_LIMITS['max_rate']}]"
+            if feed < _FEED_LIMITS["min_rate"] or feed > _FEED_LIMITS["max_rate"]:
+                param_errors.append(
+                    f"第{line_num}行: 进给速度{feed:.1f}mm/min超出安全范围[{_FEED_LIMITS['min_rate']}, {_FEED_LIMITS['max_rate']}]"
                 )
 
-    # 4. 快速移动碰撞检测
-    for line_num, line in enumerate(lines, 1):
-        stripped = line.strip()
-        if stripped.startswith("G00") or stripped.startswith("G0 "):
-            # 检查G00快速移动是否进入工件区域（Z<0）
-            z_match = re.search(r"Z([+-]?\d*\.?\d+)", stripped)
-            if z_match:
-                z_val = float(z_match.group(1))
-                if z_val < 0:
-                    errors.append(f"第{line_num}行: G00快速移动到Z{z_val:.3f}，可能导致碰撞")
-
-    # 5. 刀具半径补偿正确性检查
-    g_codes: list[str] = []
-    for line in lines:
-        stripped = line.strip()
-        g_matches = re.findall(r"G\d+", stripped)
-        g_codes.extend(g_matches)
+    errors.extend(travel_errors)
+    errors.extend(param_errors)
+    errors.extend(rapid_errors)
 
     if ("G41" in g_codes or "G42" in g_codes) and "G40" not in g_codes:
         errors.append("刀具半径补偿未取消：G41/G42缺少对应的G40取消指令")
-
-    # 6. 坐标系有效性验证
-    valid_wcs = {"G54", "G55", "G56", "G57", "G58", "G59"}
-    for line_num, line in enumerate(lines, 1):
-        stripped = line.strip()
-        for wcs in valid_wcs:
-            if wcs in stripped:
-                break
 
     return errors
 
@@ -213,7 +246,7 @@ def build_dry_run_preview(
 
     # 2. 时间估算
     total_time = operation_plan.estimated_time_min
-    tool_changes = len(set(op.tool_type for op in operation_plan.operations if op.tool_type))
+    tool_changes = len({op.tool_type for op in operation_plan.operations if op.tool_type})
     tool_change_time = tool_changes * 1.5  # 每次换刀约 1.5 分钟
     preview_result["time_estimation"] = {
         "machining_time_min": round(total_time, 2),
@@ -239,8 +272,8 @@ def build_dry_run_preview(
 
     # 转换 set 为 list 以便序列化
     for tool_key, stats in tool_stats.items():
-        stats["methods"] = sorted(list(stats["methods"]))
-        stats["features"] = sorted(list(stats["features"]))
+        stats["methods"] = sorted(stats["methods"])
+        stats["features"] = sorted(stats["features"])
     preview_result["tool_usage"] = tool_stats
 
     # 4. 碰撞风险提示
@@ -319,15 +352,16 @@ def validate_gcode(gcode: str) -> dict:
     has_feed_rate = False
     has_spindle = False
 
-    for i, line in enumerate(lines, 1):
-        line = line.strip()
+    syntax_warnings: list[str] = []
+    for i, raw_line in enumerate(lines, 1):
+        line = raw_line.strip()
 
         # 跳过空行和注释
-        if not line or line.startswith(";") or line.startswith("("):
+        if not line or line.startswith((";", "(")):
             continue
 
         # 检查程序开始
-        if line.startswith("O") or line.startswith("%"):
+        if line.startswith(("O", "%")):
             has_program_start = True
 
         # 检查程序结束
@@ -344,10 +378,7 @@ def validate_gcode(gcode: str) -> dict:
 
         # 检查快速移动进入工件（潜在碰撞）
         if line.startswith("G00") and "Z" in line:
-            # 检查Z值是否为负（进入工件）
-            import re
-
-            z_match = re.search(r"Z([+-]?\d*\.?\d+)", line)
+            z_match = _RE_Z.search(line)
             if z_match:
                 z_val = float(z_match.group(1))
                 if z_val < 0:
@@ -355,14 +386,16 @@ def validate_gcode(gcode: str) -> dict:
 
         # 检查刀具半径补偿配对
         if "G41" in line or "G42" in line:
-            # 检查后续是否有G40取消
-            has_cancel = False
-            for j in range(i, min(i + 50, line_count)):
-                if j < line_count and "G40" in lines[j]:
-                    has_cancel = True
-                    break
-            if not has_cancel:
+            if not any("G40" in lines[j] for j in range(i, min(i + 50, line_count))):
                 warnings.append(f"第{i}行: 刀具半径补偿未取消（缺少G40）")
+
+        for g_code in _RE_G_NUM.findall(line):
+            if g_code not in _KNOWN_G_CODES:
+                syntax_warnings.append(f"第{i}行: 不常见的G代码 G{g_code}")
+
+        for m_code in _RE_M_NUM.findall(line):
+            if m_code not in _KNOWN_M_CODES:
+                syntax_warnings.append(f"第{i}行: 不常见的M代码 M{m_code}")
 
     # 基本检查
     if not has_program_start:
@@ -377,92 +410,7 @@ def validate_gcode(gcode: str) -> dict:
     if not has_spindle:
         warnings.append("未找到主轴启动指令（M03/M04）")
 
-    # 检查G代码语法
-    for i, line in enumerate(lines, 1):
-        line = line.strip()
-
-        # 跳过空行和注释
-        if not line or line.startswith(";") or line.startswith("("):
-            continue
-
-        # 检查G代码格式
-        import re
-
-        g_codes = re.findall(r"G(\d+)", line)
-        for g_code in g_codes:
-            # 检查常见G代码
-            if g_code in [
-                "00",
-                "01",
-                "02",
-                "03",
-                "04",
-                "17",
-                "18",
-                "19",
-                "20",
-                "21",
-                "28",
-                "40",
-                "41",
-                "42",
-                "43",
-                "49",
-                "53",
-                "54",
-                "55",
-                "56",
-                "57",
-                "58",
-                "59",
-                "80",
-                "81",
-                "82",
-                "83",
-                "84",
-                "85",
-                "86",
-                "87",
-                "88",
-                "89",
-                "90",
-                "91",
-                "92",
-                "94",
-                "95",
-                "96",
-                "97",
-                "98",
-                "99",
-            ]:
-                continue
-            else:
-                warnings.append(f"第{i}行: 不常见的G代码 G{g_code}")
-
-        # 检查M代码格式
-        m_codes = re.findall(r"M(\d+)", line)
-        for m_code in m_codes:
-            if m_code in [
-                "00",
-                "01",
-                "02",
-                "03",
-                "04",
-                "05",
-                "06",
-                "07",
-                "08",
-                "09",
-                "10",
-                "11",
-                "19",
-                "30",
-                "98",
-                "99",
-            ]:
-                continue
-            else:
-                warnings.append(f"第{i}行: 不常见的M代码 M{m_code}")
+    warnings.extend(syntax_warnings)
 
     return {
         "valid": len(errors) == 0,

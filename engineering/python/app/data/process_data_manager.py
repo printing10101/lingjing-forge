@@ -138,19 +138,16 @@ class ProcessRuleEntry:
 class DataValidationError(Exception):
     """数据验证异常"""
 
-    pass
 
 
 class DataLoadError(Exception):
     """数据加载异常"""
 
-    pass
 
 
 class QueryError(Exception):
     """查询异常"""
 
-    pass
 
 
 class ProcessPlanningDataManager:

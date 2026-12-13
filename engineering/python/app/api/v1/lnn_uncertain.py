@@ -23,8 +23,12 @@ from app.auth.permissions import require_permission
 # 资源消耗远高于单次推理，需速率限制防止 DoS。
 from app.middleware.rate_limiter import limiter
 from app.models.schemas import LNNPredictRequest, UncertaintyResponse
-from app.ai.lnn.inference.predictor import LNNPredictor, PredictionResult
+from app.ai.lnn.inference.predictor_types import PredictionResult
 from app.dependencies import get_model_registry_service
+
+# 延迟导入 LNNPredictor（避免服务启动时急切加载 torch 耗时 ~6.5s）；
+# 保留同名模块属性以兼容测试中 patch("app.api.v1.lnn_uncertain.LNNPredictor")。
+LNNPredictor = None
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +95,12 @@ async def predict_uncertain(request: Request, body: LNNPredictRequest):
 
         predictor = model_cache.get(body.model_name)
         if predictor is None:
-            predictor = LNNPredictor.from_registry(
+            predictor_cls = LNNPredictor
+            if predictor_cls is None:
+                from app.ai.lnn.inference.predictor import LNNPredictor as _LNNPredictor
+
+                predictor_cls = _LNNPredictor
+            predictor = predictor_cls.from_registry(
                 registry=model_registry,
                 model_name=body.model_name,
                 use_amp=True,
@@ -193,7 +202,7 @@ async def predict_uncertain(request: Request, body: LNNPredictRequest):
             code=ErrorCode.NOT_FOUND,
             message=f"Model '{body.model_name}' not found in registry",
         )
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as e:
+    except (ValueError, TypeError, OSError, RuntimeError, AttributeError) as e:
         safe = safe_error_message(
             e,
             context=f"lnn.predict_uncertain[{body.model_name}]",

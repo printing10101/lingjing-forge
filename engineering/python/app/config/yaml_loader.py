@@ -462,7 +462,7 @@ class YamlLoader:
         raise YamlRefError(
             f"$ref keypath {keypath!r} not found in {ref_file}. "
             f"Available top-level keys: "
-            f"{sorted(set(k.split('.')[0] for k in ref_flat))}"
+            f"{sorted({k.split('.')[0] for k in ref_flat})}"
         )
 
     # 内部实现：环境变量插值

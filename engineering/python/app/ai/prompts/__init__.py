@@ -21,11 +21,19 @@ app/cad/nl2cad_llm.py、app/knowledge_graph/extractor/prompts.py
 import logging
 import threading
 
+from app.ai.prompts.policy import (
+    RepairPolicy,
+    parse_repair_policy,
+    resolve_active_repair_policy,
+)
 from app.ai.prompts.registry import PromptRegistry, PromptTemplate
 
 __all__ = [
     "PromptRegistry",
     "PromptTemplate",
+    "RepairPolicy",
+    "parse_repair_policy",
+    "resolve_active_repair_policy",
     "get_prompt_registry",
     "reset_prompt_registry",
     "ORCHESTRATOR_PLANNING_SYSTEM_ID",

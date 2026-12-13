@@ -59,7 +59,6 @@ def _enable_sqlite_foreign_keys(dbapi_connection, connection_record) -> None:
     except (OSError, RuntimeError) as exc:  # pragma: no cover - 防御性兜底
         # 任何异常都不应阻塞连接；外键失效仅影响级联行为
         logger.debug("SQLite foreign keys enabling skipped: %s", exc)
-        pass
 
 
 # 节点表（kg_nodes）

@@ -42,6 +42,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import re
 import time
 from dataclasses import dataclass, field
@@ -131,6 +132,11 @@ class VoxelValidationReport:
     tool_source: str = "config_default"
     undercut_count: int = 0
     undercut_features: list[dict[str, Any]] = field(default_factory=list)
+    estimated_cycle_time_sec: float = 0.0
+    cutting_distance_mm: float = 0.0
+    rapid_distance_mm: float = 0.0
+    sharp_corner_count: int = 0
+    kinematic_warnings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -152,7 +158,96 @@ class VoxelValidationReport:
             "tool_source": self.tool_source,
             "undercut_count": self.undercut_count,
             "undercut_features": [dict(item) for item in self.undercut_features],
+            "estimated_cycle_time_sec": round(self.estimated_cycle_time_sec, 2),
+            "cutting_distance_mm": round(self.cutting_distance_mm, 3),
+            "rapid_distance_mm": round(self.rapid_distance_mm, 3),
+            "sharp_corner_count": self.sharp_corner_count,
+            "kinematic_warnings": list(self.kinematic_warnings),
         }
+
+
+def _segment_path_length_mm(seg: Any) -> float:
+    """估算单段运动路径长度（mm）；圆弧优先按弦长与半径还原弧长。"""
+    chord = math.dist(seg.start, seg.end)
+    if getattr(seg, "type", "") == "arc":
+        radius = float(getattr(seg, "arc_radius", 0.0) or 0.0)
+        if radius > 0 and chord > 1e-9:
+            ratio = min(1.0, chord / (2.0 * radius))
+            return 2.0 * radius * math.asin(ratio)
+    return chord
+
+
+def _trapezoidal_segment_time_sec(dist_mm: float, feed_mm_min: float, max_accel_mm_s2: float) -> float:
+    """基于梯形/三角形加减速近似估算单段耗时（秒）。"""
+    if dist_mm <= 1e-9 or feed_mm_min <= 0 or max_accel_mm_s2 <= 0:
+        return 0.0
+    v = feed_mm_min / 60.0
+    accel_dist = (v * v) / max_accel_mm_s2
+    if dist_mm >= accel_dist:
+        return dist_mm / v + v / max_accel_mm_s2
+    return 2.0 * math.sqrt(dist_mm / max_accel_mm_s2)
+
+
+def _estimate_kinematics(
+    segments: list[Any],
+    *,
+    rapid_feed_mm_min: float = 10000.0,
+    default_cut_feed_mm_min: float = 500.0,
+    max_accel_mm_s2: float = 500.0,
+    sharp_angle_deg: float = 90.0,
+    high_feed_threshold_mm_min: float = 800.0,
+) -> dict[str, Any]:
+    """估算加工工时（含加减速近似）并识别高进给急转弯过冲风险。"""
+    total_time_sec = 0.0
+    cutting_dist = 0.0
+    rapid_dist = 0.0
+    sharp_corner_blocks: list[int] = []
+    prev_cut_seg: Any = None
+    cos_threshold = math.cos(math.radians(sharp_angle_deg))
+
+    for seg in segments:
+        dist = _segment_path_length_mm(seg)
+        if seg.type == "rapid":
+            rapid_dist += dist
+            total_time_sec += _trapezoidal_segment_time_sec(dist, rapid_feed_mm_min, max_accel_mm_s2)
+            prev_cut_seg = None
+        elif seg.type in ("linear", "arc"):
+            cutting_dist += dist
+            feed = float(getattr(seg, "feed_rate", 0.0) or default_cut_feed_mm_min)
+            total_time_sec += _trapezoidal_segment_time_sec(dist, feed, max_accel_mm_s2)
+            if prev_cut_seg is not None and seg.type == "linear" and prev_cut_seg.type == "linear":
+                v1 = (
+                    prev_cut_seg.end[0] - prev_cut_seg.start[0],
+                    prev_cut_seg.end[1] - prev_cut_seg.start[1],
+                    prev_cut_seg.end[2] - prev_cut_seg.start[2],
+                )
+                v2 = (
+                    seg.end[0] - seg.start[0],
+                    seg.end[1] - seg.start[1],
+                    seg.end[2] - seg.start[2],
+                )
+                n1 = math.sqrt(v1[0] ** 2 + v1[1] ** 2 + v1[2] ** 2)
+                n2 = math.sqrt(v2[0] ** 2 + v2[1] ** 2 + v2[2] ** 2)
+                if n1 > 1e-6 and n2 > 1e-6:
+                    dot = (v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2]) / (n1 * n2)
+                    # cos(theta) <= cos(90°) 表示转向角 >= 90°（急转弯/折返）
+                    if dot <= cos_threshold and feed >= high_feed_threshold_mm_min:
+                        sharp_corner_blocks.append(int(getattr(seg, "block_number", 0)))
+            prev_cut_seg = seg
+
+    kinematic_warnings: list[str] = []
+    if sharp_corner_blocks:
+        kinematic_warnings.append(
+            f"动力学预演提示：检测到 {len(sharp_corner_blocks)} 处高进给（≥{high_feed_threshold_mm_min:.0f} mm/min）"
+            f"急转弯（≥{sharp_angle_deg:.0f}°，blocks={sharp_corner_blocks[:10]}），建议开启拐角减速或 G05.1/G64 前瞻。"
+        )
+    return {
+        "estimated_cycle_time_sec": total_time_sec,
+        "cutting_distance_mm": cutting_dist,
+        "rapid_distance_mm": rapid_dist,
+        "sharp_corner_count": len(sharp_corner_blocks),
+        "kinematic_warnings": kinematic_warnings,
+    }
 
 
 class VoxelValidator:
@@ -508,6 +603,9 @@ class VoxelValidator:
                 unique_positions.append(pos)
         unique_positions = unique_positions[:_MAX_COLLISION_POSITIONS]
 
+        kinematics = _estimate_kinematics(segments)
+        warnings.extend(kinematics["kinematic_warnings"])
+
         report = VoxelValidationReport(
             passed=not collision_positions and not empty_cut and not undercut_features,
             engine="rust" if is_rust_available() else "python",
@@ -527,6 +625,11 @@ class VoxelValidator:
             tool_source=tool_source,
             undercut_count=len(undercut_features),
             undercut_features=undercut_features,
+            estimated_cycle_time_sec=kinematics["estimated_cycle_time_sec"],
+            cutting_distance_mm=kinematics["cutting_distance_mm"],
+            rapid_distance_mm=kinematics["rapid_distance_mm"],
+            sharp_corner_count=kinematics["sharp_corner_count"],
+            kinematic_warnings=kinematics["kinematic_warnings"],
         )
 
         logger.info(

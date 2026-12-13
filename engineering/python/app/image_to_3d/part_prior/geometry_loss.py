@@ -132,6 +132,17 @@ def mating_plane_flatness_loss(
     return loss / valid_count
 
 
+def _axis_extent(occupancy: torch.Tensor, dim: int, idx: torch.Tensor) -> torch.Tensor:
+    """沿指定空间轴计算体素占据区间的跨度 (B,)。"""
+    other_dims = [d for d in (2, 3, 4) if d != dim]
+    proj = occupancy.any(dim=other_dims)  # (B, 1, L)
+    occupied_mask = proj.squeeze(1)  # (B, L)
+    idx_masked = idx.unsqueeze(0) * occupied_mask + (~occupied_mask).float() * (-1e9)
+    max_idx = idx_masked.max(dim=1)[0]  # (B,)
+    min_idx = idx_masked.min(dim=1)[0]  # (B,)
+    return torch.clamp(max_idx - min_idx + 1, min=0.0)  # (B,)
+
+
 def nominal_value_loss(
     voxel: torch.Tensor,
     nominal_values: list[tuple[str, float, tuple[float, float, float]]],
@@ -165,36 +176,25 @@ def nominal_value_loss(
         return torch.tensor(0.0, device=voxel.device)
     loss = torch.tensor(0.0, device=voxel.device)
     valid_count = 0
-    for feature_name, target_mm, bbox_mm in nominal_values:
+    # 简化：用三轴占据 extent 的最大值作为特征尺寸估计（在循环外计算一次即可）
+    occupancy = (voxel > 0.5).float()  # (B, 1, D, H, W)
+    idx_cache: dict[int, torch.Tensor] = {}
+    max_extent: torch.Tensor | None = None
+
+    for _feature_name, target_mm, bbox_mm in nominal_values:
         # bbox_mm 全零（无效包围盒）时跳过，避免 mm_per_voxel=0 导致 loss 退化为常数
         if max(bbox_mm) <= 0:
             continue
-        # 简化：用三轴占据 extent 的最大值作为特征尺寸估计
-        # 真实实现需根据 feature_name 做特征提取（v2）
-        occupancy = (voxel > 0.5).float()  # (B, 1, D, H, W)
-
-        # 沿每个空间轴计算占据 extent：该轴上任意位置存在体素的范围长度
-        # dim=2 (D): 在 H、W 维上 any-reduce 后，D 轴上 (max_idx - min_idx + 1)
-        def _axis_extent(dim: int) -> torch.Tensor:
-            # 在非目标轴上 any-reduce -> (B, 1, L)
-            other_dims = [d for d in [2, 3, 4] if d != dim]
-            proj = occupancy.any(dim=other_dims)  # (B, 1, L)
-            # 每批次沿目标轴的 occupied 区间长度
-            L = proj.shape[-1]
-            idx = torch.arange(L, device=voxel.device).float()
-            # masked 索引：未占据位置用 -inf 以便 max/min 只统计占据区
-            occupied_mask = proj.squeeze(1)  # (B, L)
-            idx_masked = idx.unsqueeze(0) * occupied_mask + (~occupied_mask).float() * (-1e9)
-            max_idx = idx_masked.max(dim=1)[0]  # (B,)
-            min_idx = idx_masked.min(dim=1)[0]  # (B,)
-            extent = torch.clamp(max_idx - min_idx + 1, min=0.0)  # (B,)
-            return extent
-
-        ext_d = _axis_extent(2)
-        ext_h = _axis_extent(3)
-        ext_w = _axis_extent(4)
-        # 三轴 extent 最大值（体素单位）
-        max_extent = torch.stack([ext_d, ext_h, ext_w], dim=1).max(dim=1)[0]  # (B,)
+        if max_extent is None:
+            exts = []
+            for dim in (2, 3, 4):
+                length = occupancy.shape[dim]
+                idx = idx_cache.get(length)
+                if idx is None:
+                    idx = torch.arange(length, device=voxel.device).float()
+                    idx_cache[length] = idx
+                exts.append(_axis_extent(occupancy, dim, idx))
+            max_extent = torch.stack(exts, dim=1).max(dim=1)[0]  # (B,)
         # 换算到 mm
         mm_per_voxel = max(bbox_mm) / voxel_dim
         estimated_mm = max_extent * mm_per_voxel

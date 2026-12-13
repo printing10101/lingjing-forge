@@ -28,6 +28,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass
@@ -41,6 +42,19 @@ from app.simulation.cutting_force.predictor import predict_cutting_force
 from app.simulation.chatter.predictor import predict_stability
 
 logger = logging.getLogger(__name__)
+
+_SHARED_EXECUTOR_LOCK = threading.Lock()
+_SHARED_EXECUTOR: ThreadPoolExecutor | None = None
+
+
+def _get_shared_executor() -> ThreadPoolExecutor:
+    """获取进程级复用的仿真线程池，避免每次实例化 SimulationIntegration 都创建/销毁线程。"""
+    global _SHARED_EXECUTOR
+    if _SHARED_EXECUTOR is None:
+        with _SHARED_EXECUTOR_LOCK:
+            if _SHARED_EXECUTOR is None:
+                _SHARED_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="sim-integration")
+    return _SHARED_EXECUTOR
 
 
 @dataclass
@@ -107,7 +121,7 @@ class SimulationIntegration:
             timeout_seconds: 仿真超时时间(秒)，默认5秒
         """
         self.timeout_seconds = timeout_seconds
-        self._executor = ThreadPoolExecutor(max_workers=2)
+        self._executor = _get_shared_executor()
 
     def run_simulation(
         self,
@@ -329,11 +343,6 @@ class SimulationIntegration:
             return "acceptable"
         else:
             return "not_recommended"
-
-    def __del__(self):
-        """清理资源。"""
-        if hasattr(self, "_executor"):
-            self._executor.shutdown(wait=False)
 
 
 def run_simulation_for_operation(

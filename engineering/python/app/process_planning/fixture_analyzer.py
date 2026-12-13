@@ -117,7 +117,7 @@ class FixtureAnalyzer:
     ) -> FixtureAnalysis:
         analysis = FixtureAnalysis()
 
-        surfaces = sorted(set(f.surface for f in features))
+        surfaces = sorted({f.surface for f in features})
         analysis.face_changes = [f"Surface {s}" for s in surfaces]
         analysis.setup_count = len(surfaces)
 

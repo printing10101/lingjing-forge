@@ -24,7 +24,11 @@
       避免堆栈信息泄露，与项目其他 API 风格一致。
 """
 
+from datetime import date
+import importlib.util
 import logging
+import os
+from pathlib import Path
 import re
 import threading
 from typing import Any
@@ -32,6 +36,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from app.auth.dependencies import get_current_user
 from app.auth.permissions import require_permission
 from app.knowledge_graph.graph_store import GraphStore
 from app.knowledge_graph.query_api import KnowledgeGraphQueryAPI
@@ -310,7 +315,7 @@ def post_query(payload: GraphQueryRequest) -> dict[str, Any]:
             status_code=400,
             detail="查询参数无效",
         ) from exc
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as exc:
+    except (ValueError, KeyError, OSError, RuntimeError, AttributeError) as exc:
         logger.exception("KG /query failed: %s", qt)
         raise HTTPException(
             status_code=503,
@@ -375,6 +380,180 @@ def get_process_chain(
             detail="knowledge graph temporarily unavailable",
         ) from exc
     return {"count": len(chain), "chain": chain}
+
+
+# ----------------------------------------------------------------------
+# 动态本体扩展治理 & 日期感知国标对齐审计（赛题3核心治理界面入口）
+# ----------------------------------------------------------------------
+
+
+def _repo_root() -> Path:
+    here = Path(__file__).resolve()
+    return next((p for p in here.parents if (p / "competition").is_dir()), here.parents[5])
+
+
+def _ontology_db_path() -> Path:
+    override = os.environ.get("LINGJING_ONTOLOGY_DB", "").strip()
+    return Path(override) if override else _repo_root() / "data" / "ontology" / "ontology.sqlite"
+
+
+def _ontology_registry():
+    from app.knowledge_graph.ontology_proposal import OntologyRegistry
+
+    return OntologyRegistry.fixed_default(db_path=_ontology_db_path())
+
+
+def _require_ontology_reviewer(user: dict = Depends(get_current_user)) -> str:
+    username = user.get("username")
+    if (
+        not username
+        or username == "_anonymous_"
+        or user.get("is_guest")
+        or user.get("role") not in {"admin", "engineer"}
+    ):
+        raise HTTPException(status_code=403, detail="本体审批需要已登录的工程师或管理员身份")
+    return str(username)
+
+
+class OntologyScanRequest(BaseModel):
+    candidate: dict[str, Any] = Field(..., description="知识候选结构（支持 entity_types/relation_types/parameters/conditions）")
+    source_id: str = Field(..., min_length=1, description="候选来源标识")
+    doc_sha256: str = Field("", description="来源文档 SHA-256 校验值")
+
+
+class OntologyRejectRequest(BaseModel):
+    reason: str = Field("", max_length=500, description="拒绝原因（例如：与现有标准键重复）")
+
+
+@router.get("/ontology/registry", dependencies=[Depends(require_permission("kg:read"))])
+def get_ontology_registry() -> dict[str, Any]:
+    """返回当前生效的制造本体词典（固定核心 + 人工批准扩展）。"""
+    from app.knowledge_graph.ontology_proposal import (
+        FIXED_ENTITY_TYPES,
+        FIXED_PROPERTY_KEYS,
+        FIXED_RELATION_TYPES,
+    )
+
+    reg = _ontology_registry()
+    snap = {
+        "entity_types": reg.registered("entity_type"),
+        "relation_types": reg.registered("relation_type"),
+        "property_keys": reg.registered("property_key"),
+    }
+    return {
+        "ok": True,
+        "fixed": {
+            "entity_types": sorted(FIXED_ENTITY_TYPES),
+            "relation_types": sorted(FIXED_RELATION_TYPES),
+            "property_keys": sorted(FIXED_PROPERTY_KEYS),
+        },
+        "approved": {
+            "entity_types": [x for x in snap["entity_types"] if x not in FIXED_ENTITY_TYPES],
+            "relation_types": [x for x in snap["relation_types"] if x not in FIXED_RELATION_TYPES],
+            "property_keys": [x for x in snap["property_keys"] if x not in FIXED_PROPERTY_KEYS],
+        },
+        "active": snap,
+    }
+
+
+@router.get("/ontology/proposals", dependencies=[Depends(require_permission("kg:read"))])
+def list_ontology_proposals(
+    status: str = Query("all", pattern="^(all|pending|approved|rejected)$"),
+    kind: str = Query("", pattern="^(|entity_type|relation_type|property_key)$"),
+) -> dict[str, Any]:
+    """列出本体扩展提案与状态分布统计。"""
+    reg = _ontology_registry()
+    all_items = reg.all_proposals()
+    counts = {
+        "total": len(all_items),
+        "pending": sum(1 for p in all_items if p.status == "pending"),
+        "approved": sum(1 for p in all_items if p.status == "approved"),
+        "rejected": sum(1 for p in all_items if p.status == "rejected"),
+    }
+    filtered = all_items
+    if status != "all":
+        filtered = [p for p in filtered if p.status == status]
+    if kind:
+        filtered = [p for p in filtered if p.kind == kind]
+    return {"ok": True, "counts": counts, "proposals": [p.to_dict() for p in filtered]}
+
+
+@router.post("/ontology/proposals/scan")
+def scan_ontology_candidate(
+    req: OntologyScanRequest,
+    actor: str = Depends(_require_ontology_reviewer),
+) -> dict[str, Any]:
+    """扫描候选条目并将固定本体外的新概念/关系/属性记为待审提案（不自动批准）。"""
+    _ = actor
+    reg = _ontology_registry()
+    produced = reg.scan_candidate(req.candidate, source_id=req.source_id, doc_sha256=req.doc_sha256)
+    return {
+        "ok": True,
+        "detected": len(produced),
+        "proposals": [p.to_dict() for p in produced],
+    }
+
+
+@router.post("/ontology/proposals/{proposal_id}/approve")
+def approve_ontology_proposal(
+    proposal_id: str,
+    actor: str = Depends(_require_ontology_reviewer),
+) -> dict[str, Any]:
+    """人工批准本体扩展提案（审批身份强制取自已认证会话）。"""
+    reg = _ontology_registry()
+    try:
+        changed = reg.approve(proposal_id, reviewer=actor)
+        proposal = reg.get(proposal_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"提案不存在: {proposal_id}") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "changed": changed, "proposal": proposal.to_dict()}
+
+
+@router.post("/ontology/proposals/{proposal_id}/reject")
+def reject_ontology_proposal(
+    proposal_id: str,
+    req: OntologyRejectRequest | None = None,
+    actor: str = Depends(_require_ontology_reviewer),
+) -> dict[str, Any]:
+    """人工拒绝本体扩展提案。"""
+    reg = _ontology_registry()
+    reason = req.reason if req else ""
+    try:
+        changed = reg.reject(proposal_id, reviewer=actor, reason=reason)
+        proposal = reg.get(proposal_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"提案不存在: {proposal_id}") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "changed": changed, "proposal": proposal.to_dict()}
+
+
+@router.get("/standards/audit", dependencies=[Depends(require_permission("kg:read"))])
+def audit_national_standards(
+    as_of: str | None = Query(None, description="查询日期 YYYY-MM-DD（默认当天）"),
+) -> dict[str, Any]:
+    """执行日期感知的国家/行业标准对齐审计（阻断废止标准与条款幻觉）。"""
+    std_dir = _repo_root() / "competition" / "nexent" / "standards"
+    mod_path = std_dir / "standard_alignment.py"
+    if not mod_path.is_file():
+        raise HTTPException(status_code=404, detail="标准对齐模块不存在")
+    spec = importlib.util.spec_from_file_location("lingjing_standard_alignment", mod_path)
+    if spec is None or spec.loader is None:
+        raise HTTPException(status_code=500, detail="无法加载标准对齐模块")
+    module = importlib.util.module_from_spec(spec)
+    import sys
+
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    registry = module.StandardRegistry.load(std_dir)
+    target_day = as_of or date.today().isoformat()
+    try:
+        report = registry.audit(as_of=target_day)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, **report}
 
 
 __all__ = ["router"]

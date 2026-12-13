@@ -127,7 +127,7 @@ class ChatterStabilityDataset(Dataset):
                 tool_k_s=float(p["k_s"][i]),
             )
             limit_depths[i] = limit_depth
-            stable_labels[i] = 1.0 if ASSUMED_DEPTH_MM < limit_depth else 0.0
+            stable_labels[i] = 1.0 if limit_depth > ASSUMED_DEPTH_MM else 0.0
 
         self.inputs = torch.from_numpy(inputs)
         self.limit_depths = torch.from_numpy(limit_depths)

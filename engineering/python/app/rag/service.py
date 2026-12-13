@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from __future__ import annotations
 import asyncio
 import json
 import logging
@@ -10,7 +9,7 @@ import os
 import threading
 from typing import Any
 from fastapi import Body, HTTPException, Query, UploadFile, File, Form
-from app.core.safe_errors import safe_error_message
+from app.core.safe_errors import raise_internal_http_error as _raise_internal
 from app.dependencies import get_knowledge_base
 from app.dependencies import get_vector_store
 from app.utils.upload_security import validate_upload
@@ -73,23 +72,6 @@ def _get_evaluator(use_rag_engine: bool = False):
         reranker_service=reranker,
         rag_engine=rag_engine,
     )
-
-
-def _raise_internal(
-    exc: BaseException,
-    *,
-    context: str,
-    fallback: str,
-    status_code: int = 500,
-) -> None:
-    """统一的 HTTPException 5xx 包装：避免将内部异常细节泄露给客户端。"""
-    safe = safe_error_message(exc, context=context, fallback=fallback)
-    headers = {"X-Error-ID": safe.get("error_id", "")}
-    # debug 模式下保留 detail，便于本地排错
-    detail: Any = safe.get("message")
-    if "detail" in safe:
-        detail = f"{safe['message']} ({safe['detail']})"
-    raise HTTPException(status_code=status_code, detail=detail, headers=headers)
 
 
 def _get_process_index():

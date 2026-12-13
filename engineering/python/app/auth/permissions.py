@@ -420,7 +420,7 @@ def permission_required(permission: str):
     """
 
     def decorator(func: Callable):
-        setattr(func, "_required_permission", permission)
+        func._required_permission = permission
 
         @wraps(func)
         async def wrapper(*args, **kwargs):

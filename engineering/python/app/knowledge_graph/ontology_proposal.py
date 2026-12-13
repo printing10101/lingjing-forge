@@ -41,11 +41,12 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from collections.abc import Iterable
 from contextlib import closing
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable, Literal
+from typing import Any, Literal
 
 ProposalKind = Literal["entity_type", "relation_type", "property_key"]
 ProposalStatus = Literal["pending", "approved", "rejected"]

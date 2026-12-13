@@ -20,7 +20,6 @@ logger = logging.getLogger(__name__)
 class SecurityError(Exception):
     """沙箱安全异常 - 当检测到代码试图绕过安全沙箱时抛出。"""
 
-    pass
 
 
 class _SubprocessSkillExecutor:

@@ -91,7 +91,7 @@ class _RegistryMixin:
             RuntimeError: If registry type is unsupported
         """
         if not isinstance(registry, BaseModelRegistry):
-            if not (hasattr(registry, "get") and callable(getattr(registry, "get"))):
+            if not (hasattr(registry, "get") and callable(registry.get)):
                 supported = [BaseModelRegistry.__name__, "dict", "dict-like with get()"]
                 actual = type(registry).__name__
                 raise RuntimeError(

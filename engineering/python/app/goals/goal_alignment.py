@@ -26,7 +26,6 @@ logger = logging.getLogger(__name__)
 class GoalAlignmentError(Exception):
     """Raised when a task fails goal alignment checks"""
 
-    pass
 
 
 class GoalAlignmentChecker:

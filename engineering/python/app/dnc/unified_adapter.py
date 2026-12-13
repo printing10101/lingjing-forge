@@ -150,9 +150,23 @@ class OPCUAAdapter(MachineAdapter):
         username: str | None = None,
         password: str | None = None,
         machine_id: str = "",
+        security_policy: str | None = None,
+        security_mode: str = "SignAndEncrypt",
+        client_cert_path: str | None = None,
+        client_key_path: str | None = None,
+        server_cert_path: str | None = None,
     ):
         self.machine_id = machine_id or endpoint
-        self.client = OPCUAClient(endpoint=endpoint, username=username, password=password)
+        self.client = OPCUAClient(
+            endpoint=endpoint,
+            username=username,
+            password=password,
+            security_policy=security_policy,
+            security_mode=security_mode,
+            client_cert_path=client_cert_path,
+            client_key_path=client_key_path,
+            server_cert_path=server_cert_path,
+        )
 
     async def connect(self, timeout: float = 10.0) -> bool:
         return await self.client.connect(timeout=timeout)
@@ -225,7 +239,7 @@ class UnifiedDNCAdapter:
         candidates: list[MachineAdapter] = []
         for ep in endpoints:
             ep_lower = ep.lower()
-            if ep_lower.startswith("http://") or ep_lower.startswith("https://"):
+            if ep_lower.startswith(("http://", "https://")):
                 candidates.append(MTConnectAdapter(agent_url=ep, machine_id=self.machine_id))
             elif ep_lower.startswith("opc.tcp://"):
                 candidates.append(

@@ -206,7 +206,7 @@ class RingLogBuffer:
         }
 
     async def _flush_loop(self) -> None:
-        flushed_counts: dict[LogBufferType, int] = {t: 0 for t in BUFFER_TYPES}
+        flushed_counts: dict[LogBufferType, int] = dict.fromkeys(BUFFER_TYPES, 0)
         while self._running:
             await asyncio.sleep(self._flush_interval)
             try:

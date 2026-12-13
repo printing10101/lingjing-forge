@@ -37,6 +37,7 @@ class LoopRunRequest(BaseModel):
     """演化循环触发请求。"""
 
     target_prompt_id: str | None = Field(None, description="提案目标提示词 ID（默认 orchestrator.gcode_repair.system）")
+    allow_rule_fallback: bool = Field(True, description="远端 LLM 不可用时是否允许规则策略兜底生成候选提案")
 
 
 def _engine() -> Any:
@@ -51,18 +52,30 @@ async def get_evolution_stats():
     engine = _engine()
     collected = engine.collect_stats()
     registry_versions: dict[str, list[int]] = {}
+    active_prompts: dict[str, dict[str, Any]] = {}
     try:
         from app.ai.prompts import get_prompt_registry
+        from app.ai.prompts.policy import resolve_active_repair_policy
 
         registry = get_prompt_registry()
         for pid in registry.list_ids():
             registry_versions[pid] = registry.versions(pid)
+            tpl = registry.get(pid)
+            active_prompts[pid] = {
+                "version": tpl.version,
+                "description": tpl.description,
+                "template": tpl.template,
+            }
+        active_policy = resolve_active_repair_policy().to_dict()
     except Exception as e:  # noqa: BLE001
         logger.warning("提示词版本总览读取失败: %s", e)
+        active_policy = {}
     return success(
         data={
             **collected,
             "prompt_versions": registry_versions,
+            "active_prompts": active_prompts,
+            "active_policy": active_policy,
         },
         message="演化统计获取成功",
     )
@@ -85,7 +98,8 @@ async def run_evolution_loop(req: LoopRunRequest | None = None):
     from app.evolution.loop import DEFAULT_TARGET_PROMPT_ID
 
     target = (req.target_prompt_id if req else None) or DEFAULT_TARGET_PROMPT_ID
-    result = await _engine().run_loop(target_prompt_id=target)
+    allow_fallback = req.allow_rule_fallback if req else True
+    result = await _engine().run_loop(target_prompt_id=target, allow_rule_fallback=allow_fallback)
     return success(
         data=result.to_dict(),
         message="演化循环执行完成" if result.ok else "演化循环执行失败",

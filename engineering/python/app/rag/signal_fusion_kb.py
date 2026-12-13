@@ -294,7 +294,7 @@ class SignalFusionKnowledgeBase:
             from app.data.pipeline.fusion import MultiModalFusion
 
             cfg = FusionConfig(
-                modality_weights={st: 1.0 for st in SUPPORTED_SIGNAL_TYPES},
+                modality_weights=dict.fromkeys(SUPPORTED_SIGNAL_TYPES, 1.0),
                 target_dim=9,
             )
             self._weighted_fusion = MultiModalFusion(cfg)
@@ -306,7 +306,7 @@ class SignalFusionKnowledgeBase:
             from app.data.pipeline.fusion import CrossModalAttentionFusion
 
             cfg = FusionConfig(
-                modality_weights={st: 1.0 for st in SUPPORTED_SIGNAL_TYPES},
+                modality_weights=dict.fromkeys(SUPPORTED_SIGNAL_TYPES, 1.0),
                 target_dim=9,
                 attention_heads=3,
                 dropout=0.0,
@@ -702,7 +702,7 @@ class SignalFusionKnowledgeBase:
         truncated = total >= STATS_FETCH_LIMIT
 
         # 按 signal_type 精确分组计数（内存遍历，无额外 IO）
-        type_counts: dict[str, int] = {st: 0 for st in SUPPORTED_SIGNAL_TYPES}
+        type_counts: dict[str, int] = dict.fromkeys(SUPPORTED_SIGNAL_TYPES, 0)
         unknown_types: dict[str, int] = {}
         for md in all_metas:
             st = md.get("signal_type", "unknown") if isinstance(md, dict) else "unknown"
@@ -712,9 +712,7 @@ class SignalFusionKnowledgeBase:
                 unknown_types[st] = unknown_types.get(st, 0) + 1
 
         # 合并未知类型到统计（便于发现数据质量问题）
-        type_counts_out = dict(type_counts)
-        for st, cnt in unknown_types.items():
-            type_counts_out[st] = cnt
+        type_counts_out = {**type_counts, **unknown_types}
 
         return {
             "total_signal_samples": total,

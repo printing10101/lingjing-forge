@@ -115,6 +115,12 @@ _CYCLE_PATTERNS = (
     re.compile(r"CYCLE\d{2}", re.IGNORECASE),
     re.compile(r"CYCL DEF", re.IGNORECASE),
 )
+_RE_PROGRAM_END = re.compile(r"\bM(30|02)\b", re.IGNORECASE)
+_RE_PROGRAM_NUM = re.compile(r"^\s*O\d{4,5}\b")
+_RE_G95 = re.compile(r"\bG95\b", re.IGNORECASE)
+_RE_G94 = re.compile(r"\bG94\b", re.IGNORECASE)
+_RE_FEED = re.compile(r"F\s*(-?\d+(?:\.\d+)?)", re.IGNORECASE)
+_RE_GM_TOKEN = re.compile(r"\b[GM]\d{1,3}\b", re.IGNORECASE)
 
 # 错误码
 ERR_SPINDLE_OUT_OF_RANGE = "SPINDLE_OUT_OF_RANGE"
@@ -382,7 +388,12 @@ class SafetyValidator:
         """对 G 代码文本做语法合规（L5）+ 结构完整性（L6）校验。"""
         report = SafetyReport()
         text = gcode_text or ""
-        lines = [ln.strip() for ln in text.split("\n") if ln.strip() and not ln.strip().startswith(";")]
+        lines = []
+        for raw_ln in text.split("\n"):
+            # 剥离 Fanuc (...) 注释与 ; 行尾注释，避免注释中的字符（如血缘 ID）触发 F/G/M 误报
+            cleaned = re.sub(r"\([^)]*\)", "", raw_ln).split(";", 1)[0].strip()
+            if cleaned:
+                lines.append(cleaned)
         controller = (controller_type or self._controller_type or "").lower()
 
         # L6 空程序
@@ -391,12 +402,12 @@ class SafetyValidator:
             return report
 
         # L6 程序结束
-        if not any(re.search(r"\bM(30|02)\b", ln, re.IGNORECASE) for ln in lines):
+        if not any(_RE_PROGRAM_END.search(ln) for ln in lines):
             report.issues.append(SafetyIssue(ERR_NO_PROGRAM_END, "error", "G 代码缺少程序结束指令（M30/M02）"))
 
         # L6 程序号（fanuc 系：O 号；heidenhain 不要求）
         if controller.startswith("fanuc") or "siemens" in controller:
-            if not any(re.match(r"^\s*O\d{4,5}\b", ln) for ln in lines):
+            if not any(_RE_PROGRAM_NUM.match(ln) for ln in lines):
                 report.issues.append(
                     SafetyIssue(
                         WARN_NO_PROGRAM_NUMBER, "warning", "未检测到程序号（O 号），Fanuc/Siemens 程序建议带程序号"
@@ -407,12 +418,13 @@ class SafetyValidator:
         # 模态感知：G95（每转进给）下 F 值为 mm/r（合法值可远小于 min_rate），
         # 范围校验仅在 G94（每分钟进给，默认）模态生效，避免误报。
         feed_mode_per_rev = False
+        gm_issues: list[SafetyIssue] = []
         for i, ln in enumerate(lines, start=1):
-            if re.search(r"\bG95\b", ln, re.IGNORECASE):
+            if _RE_G95.search(ln):
                 feed_mode_per_rev = True
-            elif re.search(r"\bG94\b", ln, re.IGNORECASE):
+            elif _RE_G94.search(ln):
                 feed_mode_per_rev = False
-            m = re.search(r"F\s*(-?\d+(?:\.\d+)?)", ln, re.IGNORECASE)
+            m = _RE_FEED.search(ln)
             if m:
                 feed = float(m.group(1))
                 if feed < 0:
@@ -436,13 +448,12 @@ class SafetyValidator:
                         )
                     )
 
-        # L5 G/M 代码白名单
-        for i, ln in enumerate(lines, start=1):
-            for token in re.findall(r"\b[GM]\d{1,3}\b", ln, re.IGNORECASE):
+            # L5 G/M 代码白名单（同趟收集，保持 L6 问题在前、L5 问题在后的顺序）
+            for token in _RE_GM_TOKEN.findall(ln):
                 code = token.upper()
                 num = int(code[1:])
                 if code.startswith("G") and num not in _BASE_G_CODES:
-                    report.issues.append(
+                    gm_issues.append(
                         SafetyIssue(
                             WARN_UNKNOWN_G_M_CODE,
                             "warning",
@@ -451,7 +462,7 @@ class SafetyValidator:
                         )
                     )
                 elif code.startswith("M") and num not in _BASE_M_CODES:
-                    report.issues.append(
+                    gm_issues.append(
                         SafetyIssue(
                             WARN_UNKNOWN_G_M_CODE,
                             "warning",
@@ -460,6 +471,7 @@ class SafetyValidator:
                         )
                     )
 
+        report.issues.extend(gm_issues)
         return report
 
     # 汇总入口

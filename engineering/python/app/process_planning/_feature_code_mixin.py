@@ -649,9 +649,7 @@ class _FeatureCodeMixin:
             kind = "profile"
         elif "平面" in method or "端面" in method:
             kind = "raster"
-        elif "槽" in method or "腔" in method or "挖" in method or "型腔" in method:
-            kind = "pocket"
-        elif geom.get("contour"):
+        elif "槽" in method or "腔" in method or "挖" in method or "型腔" in method or geom.get("contour"):
             kind = "pocket"
         else:
             return None, None, None

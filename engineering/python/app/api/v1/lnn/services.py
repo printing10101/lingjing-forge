@@ -10,7 +10,6 @@ from datetime import timezone
 
 
 from app.core.safe_errors import safe_error_message
-from app.ai.lnn.inference.predictor import LNNPredictor
 from app.ai.lnn.inference.registry import (
     get_quantized_model_name,
 )
@@ -550,6 +549,7 @@ async def run_batch_inference_v2(
     progress_updater: Callable,
 ):
     """V2 批量推理执行器,带进度回调。"""
+    from app.ai.lnn.inference.predictor import LNNPredictor
     from app.api.v1.lnn.dependencies import model_registry
 
     await progress_updater(5.0, "Loading model...")

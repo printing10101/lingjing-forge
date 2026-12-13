@@ -82,3 +82,62 @@ def test_render_checklist_contains_verdict_and_caveat():
 def test_invalid_tolerance_rejected():
     with pytest.raises(ValueError):
         compare_programs(PROGRAM, PROGRAM, tol_mm=0)
+
+
+COMPENSATION_PROGRAM = """%
+O2000
+G21 G17 G40 G49 G80 G90
+T01 M06
+G54 G00 X0. Y0. S2000 M03
+G43 Z50. H01 M08
+G41 D01 G01 X10. Y10. F300
+G01 X40. F300
+G40 G01 X0. Y0. F300
+G98 G76 X20. Y20. Z-10. R2. Q0.5 F120
+G80
+G49
+M30
+%
+"""
+
+
+def test_layered_state_events_pass_when_equivalent():
+    report = compare_programs(COMPENSATION_PROGRAM, COMPENSATION_PROGRAM)
+    assert report["passed"] is True
+    assert report["state_events"]["source"]["tool_changes"] == [1]
+    assert report["state_events"]["source"]["wcs_codes"] == ["G54"]
+    assert report["state_events"]["source"]["relief_cycles"] == 1
+
+
+def test_length_comp_timing_shift_fails():
+    # 将 G43 H01 推迟到首次切削之后，模拟刀补时机错位
+    shifted = COMPENSATION_PROGRAM.replace("G43 Z50. H01 M08\n", "").replace(
+        "G01 X40. F300\n", "G43 Z50. H01 M08\nG01 X40. F300\n"
+    )
+    report = compare_programs(COMPENSATION_PROGRAM, shifted)
+    assert report["passed"] is False
+    assert "length_comp_sequence" in report["summary"]["failed"]
+
+
+def test_radius_comp_side_or_cancel_mismatch_fails():
+    swapped = COMPENSATION_PROGRAM.replace("G41 D01", "G42 D01")
+    report = compare_programs(COMPENSATION_PROGRAM, swapped)
+    assert report["passed"] is False
+    assert "radius_comp_sequence" in report["summary"]["failed"]
+
+    uncancelled = COMPENSATION_PROGRAM.replace("G40 G01 X0. Y0. F300", "G01 X0. Y0. F300")
+    report_uncancelled = compare_programs(COMPENSATION_PROGRAM, uncancelled)
+    assert report_uncancelled["passed"] is False
+    assert "radius_comp_sequence" in report_uncancelled["summary"]["failed"]
+
+
+def test_tool_change_and_relief_mismatch_fail():
+    wrong_tool = COMPENSATION_PROGRAM.replace("T01 M06", "T02 M06")
+    report_tool = compare_programs(COMPENSATION_PROGRAM, wrong_tool)
+    assert report_tool["passed"] is False
+    assert "tool_change_sequence" in report_tool["summary"]["failed"]
+
+    wrong_retract = COMPENSATION_PROGRAM.replace("G98 G76", "G99 G76")
+    report_retract = compare_programs(COMPENSATION_PROGRAM, wrong_retract)
+    assert report_retract["passed"] is False
+    assert "retract_and_relief_modes" in report_retract["summary"]["failed"]

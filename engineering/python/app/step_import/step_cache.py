@@ -181,9 +181,7 @@ class StepCache:
 
         expired = []
         for key, entry in self._cache.items():
-            if entry.age_seconds > self._max_age_seconds:
-                expired.append(key)
-            elif entry.idle_seconds > self._max_idle_seconds:
+            if entry.age_seconds > self._max_age_seconds or entry.idle_seconds > self._max_idle_seconds:
                 expired.append(key)
 
         for key in expired:

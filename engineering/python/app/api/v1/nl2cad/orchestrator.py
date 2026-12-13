@@ -172,8 +172,7 @@ class NL2NCPipelineOrchestrator:
         )
 
         # Add explicit features (holes, slots, chamfers, etc.)
-        for feat in cad_params.get("features", []):
-            features.append(feat)
+        features.extend(cad_params.get("features", []))
 
         return features
 

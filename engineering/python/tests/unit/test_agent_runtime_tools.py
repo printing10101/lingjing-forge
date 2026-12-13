@@ -42,7 +42,14 @@ class TestRegistry:
 
     def test_prompt_text_contains_signature(self):
         text = create_default_registry().to_prompt_text()
-        for name in ("process_plan_run", "safety_validate_gcode", "evaluate_gcode", "rag_recommend_process", "failure_stats_query"):
+        for name in (
+            "process_plan_run",
+            "safety_validate_gcode",
+            "evaluate_gcode",
+            "rag_recommend_process",
+            "failure_stats_query",
+            "force_field_diagnose_runout",
+        ):
             assert name in text
         assert "{tools_text}" not in text
 
@@ -125,3 +132,23 @@ class TestRagTool:
         )
         assert obs["count"] == 1
         assert obs["recommendations"][0]["process"] == "drill"
+
+
+class TestForceFieldTool:
+    def test_diagnose_runout_via_agent_runtime_tool(self):
+        import math
+        import numpy as np
+
+        theta = np.linspace(0, 2 * math.pi, 120, endpoint=False)
+        mod = 1.0 + 0.35 * np.cos(theta)
+        vib = np.stack([
+            mod * 10.0 * np.cos(4 * theta) + 0.5 * np.cos(theta),
+            mod * 8.0 * np.sin(4 * theta) + 0.3 * np.sin(theta),
+            mod * 5.0 * np.cos(4 * theta),
+        ])
+        obs = json.loads(
+            create_default_registry().get("force_field_diagnose_runout").run(vibration_3ch=vib.tolist())
+        )
+        assert obs["risk_level"] == "critical"
+        assert obs["force_calibrated"] is False
+        assert len(obs["tooth_peaks"]) == 4

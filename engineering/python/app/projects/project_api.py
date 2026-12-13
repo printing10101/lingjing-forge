@@ -175,7 +175,7 @@ async def create_project(request: ProjectMetadataRequest) -> dict:
             },
             message=f'工程 "{request.name}" 创建成功',
         )
-    except (ValueError, TypeError, KeyError, OSError, IOError) as e:
+    except (ValueError, TypeError, KeyError, OSError) as e:
         # 修复：使用 safe_error_message 包装，避免将内部异常细节（堆栈/路径/库版本）暴露给前端
         safe = safe_error_message(e, context="projects.create", fallback="创建工程失败")
         return error(
@@ -256,7 +256,7 @@ async def open_project(
             message="工程文件参数无效或路径校验失败",
             recoverable=True,
         )
-    except (ValueError, TypeError, KeyError, OSError, IOError) as e:
+    except (TypeError, KeyError, OSError) as e:
         if tmp_path:
             tmp_path.unlink(missing_ok=True)
         # 修复：避免 str(e) 直接进入响应，泄露内部异常细节

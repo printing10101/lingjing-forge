@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import math
 import re
 
 from app.dxf.dxf_parser import DxfDimension, DxfParseResult
@@ -11,6 +10,7 @@ from app.dxf._dxf_feature_models import PROXIMITY_THRESHOLD, FeatureExtractionRe
 from app.dxf._helpers import extract_tolerance_from_text, is_counterbore_text
 
 logger = logging.getLogger(__name__)
+_NUM_PATTERN = re.compile(r"[\d.]+")
 
 
 class _DimensionMixin:
@@ -46,11 +46,10 @@ class _DimensionMixin:
         # DXF 坐标系约定）。但下游消费者存在两种解读，因此显式标注映射关系，
         # 避免后续误改。如确实需要反转，请同步更新所有下游消费者。
 
-        dim_texts = [d.text for d in parse_result.dimensions if d.text]
         numbers: list[float] = []
-        for text in dim_texts:
-            found = re.findall(r"[\d.]+", text)
-            numbers.extend(float(n) for n in found)
+        for d in parse_result.dimensions:
+            if d.text:
+                numbers.extend(float(n) for n in _NUM_PATTERN.findall(d.text))
 
         if numbers and len(numbers) >= 2:
             sorted_nums = sorted(numbers, reverse=True)
@@ -68,7 +67,7 @@ class _DimensionMixin:
             if dim.dim_type in ("LINEAR_ROTATED", "ALIGNED"):
                 if "厚" in dim.text or "深" in dim.text or "H" in dim.text.upper():
                     try:
-                        nums = re.findall(r"[\d.]+", dim.text)
+                        nums = _NUM_PATTERN.findall(dim.text)
                         if nums:
                             result.overall_height = float(nums[0])
                             result.height_inferred = False
@@ -125,7 +124,7 @@ class _DimensionMixin:
                     if abs(matched_dim.measurement - diameter) / diameter < 0.5:
                         diameter = matched_dim.measurement
 
-                depth_nums = re.findall(r"[\d.]+", dim_text)
+                depth_nums = _NUM_PATTERN.findall(dim_text)
                 if len(depth_nums) >= 2:
                     try:
                         potential_depth = float(depth_nums[-1])
@@ -189,10 +188,6 @@ class _DimensionMixin:
         if not parse_result.dimensions or not parse_result.circles:
             return {}
 
-        circle_positions: dict[str, tuple[float, float]] = {}
-        for c in parse_result.circles:
-            circle_positions[c.handle] = (c.center[0], c.center[1])
-
         assignments: dict[str, DxfDimension] = {}
         used_dims: set[str] = set()
 
@@ -200,17 +195,18 @@ class _DimensionMixin:
 
         for circle in sorted_circles:
             cx, cy = circle.center[0], circle.center[1]
+            threshold_sq = max(PROXIMITY_THRESHOLD, circle.radius * 3) ** 2
             best_dim = None
-            best_dist = float("inf")
+            best_dist_sq = float("inf")
 
             for dim in parse_result.dimensions:
                 if dim.handle in used_dims:
                     continue
-                dx, dy = dim.position[0], dim.position[1]
-                dist = math.sqrt((cx - dx) ** 2 + (cy - dy) ** 2)
-                threshold = max(PROXIMITY_THRESHOLD, circle.radius * 3)
-                if dist < threshold and dist < best_dist:
-                    best_dist = dist
+                dx = cx - dim.position[0]
+                dy = cy - dim.position[1]
+                dist_sq = dx * dx + dy * dy
+                if dist_sq < threshold_sq and dist_sq < best_dist_sq:
+                    best_dist_sq = dist_sq
                     best_dim = dim
 
             if best_dim is not None:

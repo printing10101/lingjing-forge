@@ -14,9 +14,10 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import cadquery as cq
+if TYPE_CHECKING:
+    import cadquery as cq
 
 from app.dxf.feature_extractor import (
     FeatureExtractionResult,
@@ -29,6 +30,13 @@ from app.dxf.dxf_parser import DxfPolyline
 from app.dxf.exceptions import DxfModelError
 
 logger = logging.getLogger(__name__)
+
+
+def _get_cq():
+    """延迟导入 cadquery，避免应用启动阶段急切加载 OCCT/VTK。"""
+    import cadquery as cq
+
+    return cq
 
 
 @dataclass
@@ -155,7 +163,7 @@ class DxfToModelConverter:
                             f"外轮廓与外圆重合（半径 {outer.radius:.2f}mm），"
                             f"已按圆盘建体并从孔列表剔除 {len(same_as_outer)} 个重合特征"
                         )
-                    base = cq.Workplane("XY").center(cx, cy).circle(outer.radius).extrude(height)
+                    base = _get_cq().Workplane("XY").center(cx, cy).circle(outer.radius).extrude(height)
         except (ValueError, TypeError, ZeroDivisionError, OverflowError, RuntimeError, OSError) as e:
             # cadquery/OCCT 在构造基础实体时可能抛出参数错误、内部运行时错误等
             # 统一收口为 DxfModelError 向上抛出，保持业务异常类型一致
@@ -279,7 +287,7 @@ class DxfToModelConverter:
 
         在XY平面上创建box，底部位于Z=0，高度沿Z轴正向。
         """
-        base = cq.Workplane("XY").box(length, width, height, centered=(True, True, False))
+        base = _get_cq().Workplane("XY").box(length, width, height, centered=(True, True, False))
         logger.debug("基础立方体创建成功: %.1fx%.1fx%.1fmm", length, width, height)
         return base
 
@@ -322,7 +330,8 @@ class DxfToModelConverter:
         )
 
         hole_solid = (
-            cq.Workplane("XY")
+            _get_cq()
+            .Workplane("XY")
             .workplane(offset=-hole_depth * 0.1)
             .center(center_offset[0], center_offset[1])
             .circle(hole_radius)
@@ -364,7 +373,7 @@ class DxfToModelConverter:
 
         path = Path(output_path)
         try:
-            cq.exporters.export(
+            _get_cq().exporters.export(
                 conversion_result.workplane,
                 str(path),
                 exportType="STL",
@@ -398,7 +407,7 @@ class DxfToModelConverter:
 
         path = Path(output_path)
         try:
-            cq.exporters.export(
+            _get_cq().exporters.export(
                 conversion_result.workplane,
                 str(path),
                 exportType="STEP",
@@ -456,6 +465,7 @@ class DxfToModelConverter:
         result.width = width
 
         try:
+            cq = _get_cq()
             # 1. 画外轮廓
             wp = cq.Workplane("XY")
             # 移动到外轮廓的起点

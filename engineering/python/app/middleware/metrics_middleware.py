@@ -24,8 +24,8 @@ import time
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request
-from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 
@@ -33,18 +33,18 @@ logger = logging.getLogger(__name__)
 # MetricsMiddleware：请求级指标观测
 
 
-class MetricsMiddleware(BaseHTTPMiddleware):
-    """记录每个 HTTP 请求的耗时、状态码与路径指标。
+class MetricsMiddleware:
+    """记录每个 HTTP 请求的耗时、状态码与路径指标（纯 ASGI 实现，无 body 缓冲）。
 
     设计要点（P1-11 修复）：
     - 下游异常也必须记录指标，否则最需要观测的错误请求会从指标中消失；
     - 指标记录自身异常不得吞没已生成的响应；
-    - ``response`` 预初始化为 ``None``，避免 except 路径中 finally 引用未定义变量。
+    - 非 HTTP scope（如 websocket/lifespan）直接透传。
     """
 
     def __init__(
         self,
-        app: Any,
+        app: ASGIApp,
         metrics: Any,
         ring_log: Any,
     ) -> None:
@@ -55,61 +55,65 @@ class MetricsMiddleware(BaseHTTPMiddleware):
             metrics: ``MetricsCollector`` 单例，需提供 ``record(path, elapsed, status)`` 方法。
             ring_log: ``RingLogBuffer`` 单例，需提供 ``append(...)`` 方法。
         """
-        super().__init__(app)
+        self.app = app
         self._metrics = metrics
         self._ring_log = ring_log
 
-    async def dispatch(
-        self,
-        request: Request,
-        call_next: Any,
-    ) -> Response:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = scope.get("path", "")
+        method = scope.get("method", "")
         start = time.perf_counter()
         status_code = 500
-        response: Response | None = None
+        response_started = False
+
+        async def send_wrapper(message: Message) -> None:
+            nonlocal status_code, response_started
+            if message["type"] == "http.response.start":
+                status_code = int(message.get("status", 500))
+                response_started = True
+            await send(message)
+
         try:
-            response = await call_next(request)
-            status_code = response.status_code
-            return response
+            await self.app(scope, receive, send_wrapper)
         except Exception:
-            # 下游抛异常时仍记录 500 指标后重新抛出，保证错误请求可观测
             try:
                 elapsed = time.perf_counter() - start
-                self._metrics.record(request.url.path, elapsed, 500)
+                self._metrics.record(path, elapsed, 500)
             except Exception:
                 logger.warning(
                     "metrics.record failed for failed request %s",
-                    request.url.path,
+                    path,
                     exc_info=True,
                 )
             raise
-        finally:
-            # 仅在正常返回时记录（异常路径已在 except 中记录）
-            if response is not None:
-                try:
-                    elapsed = time.perf_counter() - start
-                    # P0-14/15 修复：传入 status_code 以便按状态码族分类计入
-                    # http_requests_total{status="..."}，使 HighErrorRate 告警可正常工作
-                    if status_code != 500:
-                        self._metrics.record(request.url.path, elapsed, status_code)
-                    self._ring_log.append(
-                        "request",
-                        level="INFO",
-                        source=request.url.path,
-                        message=f"{request.method} {request.url.path}",
-                        data={
-                            "method": request.method,
-                            "path": request.url.path,
-                            "status": status_code,
-                            "elapsed_ms": round(elapsed * 1000, 3),
-                        },
-                    )
-                except Exception:
-                    logger.warning(
-                        "MetricsMiddleware observability sidecar failed for %s",
-                        request.url.path,
-                        exc_info=True,
-                    )
+
+        if response_started:
+            try:
+                elapsed = time.perf_counter() - start
+                if status_code != 500:
+                    self._metrics.record(path, elapsed, status_code)
+                self._ring_log.append(
+                    "request",
+                    level="INFO",
+                    source=path,
+                    message=f"{method} {path}",
+                    data={
+                        "method": method,
+                        "path": path,
+                        "status": status_code,
+                        "elapsed_ms": round(elapsed * 1000, 3),
+                    },
+                )
+            except Exception:
+                logger.warning(
+                    "MetricsMiddleware observability sidecar failed for %s",
+                    path,
+                    exc_info=True,
+                )
 
 
 # /api/metrics 端点 IP 白名单鉴权

@@ -362,7 +362,7 @@ async def rate_skill(request: SkillRatingRequest):
         safe = safe_error_message(e, context="skills.rate.invalid", fallback="请求参数无效")
         logger.error("[skills.rate.invalid] error_id=%s: %s", safe["error_id"], e)
         return error(code=ErrorCode.INVALID_REQUEST, message=safe["message"], detail={"error_id": safe["error_id"]})
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as e:
+    except (TypeError, OSError, RuntimeError, AttributeError) as e:
         # 使用安全错误消息，避免泄露内部异常详情（safe_error_message 内部已记录堆栈）
         safe = safe_error_message(e, context="skills.rate", fallback="技能评分失败，请稍后重试")
         logger.error("[skills.rate] error_id=%s: %s", safe["error_id"], e)
@@ -477,7 +477,7 @@ async def marketplace_rate(request: SkillMarketplaceRateRequest):
         safe = safe_error_message(e, context="skills.marketplace_rate.invalid", fallback="请求参数无效")
         logger.error("[skills.marketplace_rate.invalid] error_id=%s: %s", safe["error_id"], e)
         return error(code=ErrorCode.INVALID_REQUEST, message=safe["message"], detail={"error_id": safe["error_id"]})
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, AttributeError) as e:
+    except (TypeError, OSError, RuntimeError, AttributeError) as e:
         # 使用安全错误消息，避免泄露内部异常详情（safe_error_message 内部已记录堆栈）
         safe = safe_error_message(e, context="skills.marketplace_rate", fallback="市场技能评分失败，请稍后重试")
         logger.error("[skills.marketplace_rate] error_id=%s: %s", safe["error_id"], e)
