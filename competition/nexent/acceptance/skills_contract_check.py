@@ -11,8 +11,8 @@
 
 这些都能在跑之前用静态检查发现，不需要 Docker，也不需要模型。本脚本做四件事：
 
-1. 从 `mcp_server/*.py` 收集实际注册的工具名（源码解析，不导入，避开 httpx 依赖）；
-2. 解析 4 个 `SKILL.md` 的 frontmatter 与正文；
+1. 从 `mcp_server/*.py` 收集实际注册的工具名（含动态设备/仿真工厂工具，避开 httpx 依赖）；
+2. 解析 6 个 `SKILL.md` 的 frontmatter 与正文；
 3. 交叉校验：工具存在性、边界声明、审批类工具禁令、命名一致性；
 4. 输出 JSON 报告，退出码 0 = 可进入模型验收。
 
@@ -48,14 +48,40 @@ INTENTIONAL_UNBOUND: dict[str, str] = {
     "gcode_create_job": "写入类且触发长任务，交人工在桌面端发起",
     "gcode_get_job_status": "仅服务于 create_job 之后的状态轮询",
     "gcode_list_jobs": "同上，非决策必需",
+    "cnc_mill_01_start_spindle": "仿真设备执行控制面（A2M 动态注册），留待产线调度联调",
+    "cnc_mill_01_stop_spindle": "仿真设备执行控制面（A2M 动态注册），留待产线调度联调",
+    "cnc_mill_01_move_axis": "仿真设备执行控制面（A2M 动态注册），留待产线调度联调",
+    "cnc_mill_01_set_feed_rate": "仿真设备执行控制面（A2M 动态注册），留待产线调度联调",
+    "cnc_mill_01_read_status": "仿真设备只读状态探针（A2M 动态注册），按需由全局上下文读取",
+    "vib_sensor_01_reset": "仿真振动传感器重置控制，不绑定工艺决策技能",
+    "vib_sensor_01_read_status": "仿真振动传感器读数探针，供联调演示使用",
+    "factory_run_cycle": "闭环仿真工厂调度入口，独立于单技能编排",
+    "factory_get_status": "仿真工厂全局状态只读接口",
+    "factory_get_kpis": "仿真工厂 NLDF KPI 查询接口",
+    "factory_step": "仿真工厂单步 tick 调试接口",
 }
 
 _TOOL_DEF = re.compile(r'name="([a-z][a-z0-9_]+)"')
 _DESCRIPTION = re.compile(r'description="([^"]{10,})"')
 
 
+class _DynamicToolRecorder:
+    """轻量零依赖录制器：采集 device_tools / factory_tools 动态注册的 MCP 工具。"""
+
+    def __init__(self, target: dict[str, dict[str, str]], source_file: str) -> None:
+        self._target = target
+        self._source_file = source_file
+
+    def tool(self, *, name: str, description: str = ""):
+        def decorator(fn):
+            self._target[name] = {"file": self._source_file, "description": description}
+            return fn
+
+        return decorator
+
+
 def collect_server_tools(mcp_dir: Path) -> dict[str, dict[str, str]]:
-    """从源码里抓取工具名与描述（避免导入模块触发 httpx 依赖）。"""
+    """从源码与零依赖动态注册器抓取全部工具名与描述（避免触发 httpx 依赖）。"""
     tools: dict[str, dict[str, str]] = {}
     for path in sorted(mcp_dir.glob("*.py")):
         text = path.read_text(encoding="utf-8")
@@ -69,6 +95,26 @@ def collect_server_tools(mcp_dir: Path) -> dict[str, dict[str, str]]:
                 "file": path.name,
                 "description": desc.group(1) if desc else "",
             }
+
+    # 追加零依赖动态注册的仿真设备（7 个）与仿真工厂（4 个）工具，确保与 FastMCP 实载 33 工具对齐
+    if (mcp_dir / "device_registry.py").is_file() and (mcp_dir / "device_tools.py").is_file():
+        if str(REPO_ROOT) not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT))
+        from mcp_server.device_registry import build_demo_registry
+        from mcp_server.device_tools import register_device_tools
+
+        rec = _DynamicToolRecorder(tools, "device_tools.py")
+        for descriptor in build_demo_registry():
+            register_device_tools(rec, descriptor)
+
+    if (mcp_dir / "factory_tools.py").is_file():
+        if str(REPO_ROOT) not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT))
+        from mcp_server.factory_tools import register_factory_tools
+
+        rec = _DynamicToolRecorder(tools, "factory_tools.py")
+        register_factory_tools(rec)
+
     return tools
 
 

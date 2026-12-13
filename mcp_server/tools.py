@@ -320,6 +320,14 @@ def register_tools(server) -> None:
         except Exception:  # noqa: BLE001 - 单个工具组异常不得拖垮服务
             logger.exception("Ontology tool registration failed; 本体提案工具不可用")
 
+    # 无编码器-无测力计力场重构与逐齿跳动诊断（科研成果工程化接面，R 只读分析）
+    if os.environ.get("LINGJING_MCP_FORCE_FIELD_TOOLS", "1").strip().lower() not in {"0", "false", "no", "off"}:
+        try:
+            from mcp_server.force_field_tools import register_force_field_tools
+            register_force_field_tools(server)
+        except Exception:  # noqa: BLE001 - 单个工具组异常不得拖垮服务
+            logger.exception("Force-field tool registration failed; 力场诊断工具不可用")
+
     @server.tool(name="lnn_list_models", description="列出所有已注册的LNN模型及其基本元数据")
     async def lnn_list_models() -> list[dict]:
         try:

@@ -1,6 +1,6 @@
 # Nexent 技能提交材料
 
-当前包含四个基于现有 MCP 工具的技能：
+当前包含六个基于现有 MCP 工具的技能：
 
 | 技能 | 工具 | 能力与范围 |
 |---|---|---|
@@ -8,6 +8,8 @@
 | hole-process-draft | cam_recommend_process、process_plan_run | 从明确的结构化孔输入生成方案/NC 草案；不完成物理校验或下发 |
 | manufacturing-failure-review | gcode_get_failure_stats、gcode_list_failure_cases、cam_get_quadruple_stats | 案例复盘和改进提案；不写知识或宣称已自进化 |
 | manufacturing-knowledge-update | cam_submit_knowledge_candidate、cam_get_knowledge_candidate、cam_recommend_process | 提交待审资料、回读人工审核结果、再次查询正式推荐；不批准知识 |
+| manufacturing-ontology-maintain | cam_get_ontology_registry、cam_propose_ontology_extension、cam_list_ontology_proposals | 检出固定本体外新概念/关系/属性并提交待审提案；不替人审批 |
+| manufacturing-runout-diagnosis | force_field_diagnose_runout、force_field_transfer_frf | 无编码器 4x+1x 逐齿跳动过载诊断与跨转速 FRF 迁移；不将未标定振动冒充牛顿力 |
 
 `skills/` 是可编辑来源，`dist/` 下的最终包为 `*-i18.zip`：每个 ZIP 内层路径为 `<skill-name>/SKILL.md`，新建和更新均使用该结构。
 上传后须选择与源文件相同的实际 MCP 工具并配置权限，再在智能体中绑定技能。

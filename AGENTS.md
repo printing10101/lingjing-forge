@@ -38,42 +38,9 @@ cd research && pytest tests/           # 科研侧（独立环境，先装 resea
 pytest 配置见 `pytest.ini`：testpaths=engineering/python/tests，`--import-mode=importlib`；sys.path 注入由 `engineering/python/conftest.py` 完成（仓库根**没有** conftest.py）。
 常用 markers：`unit` `integration` `api` `plugins` `regression` `e2e` `contracts` `lnn` `slow` `skip_ci`。
 
-## 运行后端服务
+[启动或调试服务前必读，后端必须用 desktop_runtime Python，测试环境另见上文](docs/agent-startup.md)
 
-### 后端启动（必须用 desktop_runtime Python）
-```bash
-# 推荐方式
-engineering/python/desktop_runtime/runtime/python.exe start_server.py
-
-# 开发模式
-set LNN_ENV=dev
-engineering/python/desktop_runtime/runtime/python.exe start_server.py
-```
-
-### 前端开发
-```bash
-cd engineering
-pnpm dev  # http://127.0.0.1:1420，proxy /api→8765
-```
-
-## 工程稳定性增强（2026-08-25）
-
-### 异常处理体系
-- **分级异常**：`app/core/exceptions.py` 提供完整的异常等级（INFO/WARNING/ERROR/CRITICAL）
-- **熔断器模式**：`app/core/circuit_breaker.py` 防止服务级联故障
-- **全局中间件**：`app/core/middleware.py` 统一错误响应格式
-
-### 错误响应格式
-```json
-{
-  "code": 6011,
-  "message": "Ollama 服务响应超时 (30s)",
-  "level": "warning",  // info/warning/error/critical
-  "hint": "请检查网络状态或增加超时时间",
-  "retryable": true,
-  "detail": {"provider": "ollama", "timeout": 30}
-}
-```
+[改异常处理、错误响应或稳定性框架前必读](docs/agent-errors.md)
 
 ### 已知坑
 
@@ -106,3 +73,7 @@ pnpm dev  # http://127.0.0.1:1420，proxy /api→8765
 - **P1**: 测试环境统一
 - **P2**: 错误监控集成（Sentry）
 - **P3**: 依赖锁定管理
+
+## 跨会话交接
+
+延续任务时先核对当前工作树和已有记录。需要交接时优先更新原记录，缺少时使用 docs/PROJECT_STATE.md。仅重大技术决策记入 docs/DECISIONS.md。记录验证命令与剩余问题，不写入原始个人数据或密钥。
