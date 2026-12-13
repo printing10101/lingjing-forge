@@ -1,38 +1,11 @@
-"""Reuse the existing three-face STEP adapter; output remains an open compound."""
+"""Reuse the three-face STEP adapter; output remains an open compound."""
 from pathlib import Path
-import sys
-import importlib.util
 import numpy as np
 from numpy.polynomial import Polynomial
 from math import comb
 
-PILOT=Path(__file__).resolve().parents[1]/'surface_edit_pilot'
-
-
-def load_legacy(name,filename):
-    if name in sys.modules:return sys.modules[name]
-    spec=importlib.util.spec_from_file_location(name,PILOT/filename)
-    module=importlib.util.module_from_spec(spec)
-    sys.modules[name]=module
-    try:spec.loader.exec_module(module)
-    except BaseException:
-        sys.modules.pop(name,None)
-        raise
-    return module
-
-
-legacy_geometry=load_legacy('_contact_legacy_geometry','geometry.py')
-# The old kernel imports a bare `geometry`. Bind only during loading and restore
-# immediately: do not put its directory before this prototype on sys.path.
-previous_geometry=sys.modules.get('geometry')
-try:
-    sys.modules['geometry']=legacy_geometry
-    legacy_kernel=load_legacy('_contact_legacy_kernel','kernel.py')
-finally:
-    if previous_geometry is None:sys.modules.pop('geometry',None)
-    else:sys.modules['geometry']=previous_geometry
-Patch,Contract,audit_edit=legacy_geometry.Patch,legacy_geometry.Contract,legacy_geometry.audit_edit
-roundtrip=legacy_kernel.roundtrip
+from geometry import Patch, Contract, audit_edit
+from kernel import roundtrip
 from repair import initial_curve
 from verification import verify_ball
 

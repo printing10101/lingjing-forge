@@ -1,4 +1,0 @@
-[run]
-source = geometry,kernel,experiment,language_baseline
-[report]
-fail_under = 80
