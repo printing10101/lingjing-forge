@@ -101,7 +101,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
 name = "compute-core"
-version = "2.8.0"
+version = "0.1.0"
 dependencies = [
  "criterion",
  "log",
@@ -110,7 +110,7 @@ dependencies = [
 
 [[package]]
 name = "compute-pyo3-bindings"
-version = "2.8.0"
+version = "0.1.0"
 dependencies = [
  "compute-core",
  "log",

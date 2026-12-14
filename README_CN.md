@@ -3,7 +3,7 @@
 [![CI](https://github.com/printing10101/lingjing-forge/actions/workflows/ci.yml/badge.svg)](https://github.com/printing10101/lingjing-forge/actions/workflows/ci.yml)
 [![健康巡检](https://github.com/printing10101/lingjing-forge/actions/workflows/health-check.yml/badge.svg)](https://github.com/printing10101/lingjing-forge/actions/workflows/health-check.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-2.8.0-informational.svg)](VERSION)
+[![Version](https://img.shields.io/badge/Version-0.1.0-informational.svg)](VERSION)
 
 [English](README.md) | **简体中文**
 

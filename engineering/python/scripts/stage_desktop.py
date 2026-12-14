@@ -43,6 +43,7 @@ def prepare(root, dest):
         shutil.copytree(source, backend / folder, ignore=exclude)
     for name in FILES:
         shutil.copy2(root / name, backend / name)
+    shutil.copy2(root.parents[1] / "VERSION", backend / "VERSION")
     return backend
 
 

@@ -54,6 +54,12 @@ class TestVersionSynchronization(unittest.TestCase):
         self.cargo_toml = _PROJECT_ROOT / "engineering" / "src-tauri" / "Cargo.toml"
         self.package_json = _PROJECT_ROOT / "engineering" / "package.json"
 
+    def test_runtime_matches_repository(self):
+        from app.version import _load_version
+        expected = self.version_file.read_text().strip()
+        self.assertEqual(_load_version(), expected)
+        self.assertEqual((_PROJECT_ROOT / "engineering/VERSION").read_text().strip(), expected)
+
     def test_version_file_exists(self):
         """Test VERSION file exists at project root."""
         self.assertTrue(self.version_file.exists(), "VERSION file must exist at project root")

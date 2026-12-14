@@ -21,25 +21,25 @@ vi.mock('@tauri-apps/api/core', () => ({
 import About from '@/views/About.vue'
 
 const upToDateResult = {
-  current_version: '2.7.0',
-  latest_version: 'v2.7.0',
+  current_version: '0.1.0',
+  latest_version: 'v0.1.0',
   update_available: false,
-  latest_release_url: 'https://github.com/printing10101/lingjing-forge/releases/tag/v2.7.0',
+  latest_release_url: 'https://github.com/printing10101/lingjing-forge/releases/tag/v0.1.0',
   checked_at: '2026-08-14T00:00:00+00:00',
   error: null,
 }
 
 const updateAvailableResult = {
   ...upToDateResult,
-  latest_version: 'v2.8.0',
+  latest_version: 'v0.1.1',
   update_available: true,
-  latest_release_url: 'https://github.com/printing10101/lingjing-forge/releases/tag/v2.8.0',
+  latest_release_url: 'https://github.com/printing10101/lingjing-forge/releases/tag/v0.1.1',
 }
 
 describe('About.vue 更新检查', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.getSystemVersion.mockResolvedValue({ version: '2.7.0', commit: 'abc123' })
+    mocks.getSystemVersion.mockResolvedValue({ version: '0.1.0', commit: 'abc123' })
     mocks.checkForUpdates.mockReset()
   })
 
@@ -61,7 +61,7 @@ describe('About.vue 更新检查', () => {
     const wrapper = mountAbout()
     await flushPromises()
     expect(mocks.getSystemVersion).toHaveBeenCalled()
-    expect(wrapper.find('.version-text').text()).toContain('2.7.0')
+    expect(wrapper.find('.version-text').text()).toContain('0.1.0')
   })
 
   it('挂载时后端不可用则保持占位（不阻塞页面）', async () => {

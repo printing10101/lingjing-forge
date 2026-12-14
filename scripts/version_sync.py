@@ -149,7 +149,26 @@ def _read_cargo_toml(path: Path) -> str | None:
     return match.group(1) if match else None
 
 
+def _version_entry(path: str, prefix: str) -> VersionFile:
+    """Only match the version immediately after a known project-owned prefix."""
+    pattern = rf'(?m)({prefix})(\d+\.\d+\.\d+)'
+    return VersionFile(path, path, _read_regex(pattern, 2), _write_regex(pattern, r"\g<1>{version}"))
+
+
 VERSION_FILES: list[VersionFile] = [
+    VersionFile("engineering/VERSION", "Backend source version", _read_raw, _write_raw),
+    _version_entry("package.json", r'^  "version": "'),
+    _version_entry("CITATION.cff", r'^version: "'),
+    _version_entry("mcp_server/__init__.py", r'^__version__ = "'),
+    _version_entry("mcp_server/pyproject.toml", r'^version = "'),
+    _version_entry("rust/compute/pyproject.toml", r'^version = "'),
+    _version_entry("rust/compute/Cargo.toml", r'^version = "'),
+    _version_entry("rust/compute/Cargo.toml", r'^compute-core = .*?version = "'),
+    _version_entry("rust/compute/Cargo.lock", r'^name = "compute-core"\nversion = "'),
+    _version_entry("rust/compute/Cargo.lock", r'^name = "compute-pyo3-bindings"\nversion = "'),
+    _version_entry("engineering/src-tauri/Cargo.lock", r'^name = "lingjing-v4"\nversion = "'),
+    _version_entry("README.md", r'/badge/Version-'),
+    _version_entry("README_CN.md", r'/badge/Version-'),
     VersionFile(
         "VERSION",
         "Root VERSION file (source of truth)",
@@ -214,7 +233,10 @@ def _find_changelog_files() -> list[Path]:
 def get_all_versions() -> dict[str, str | None]:
     results = {}
     for vf in VERSION_FILES:
-        results[vf.relative_path] = vf.read()
+        key = vf.relative_path
+        if key in results:
+            key += " (workspace dependency)"
+        results[key] = vf.read()
 
     for changelog in _find_changelog_files():
         content = changelog.read_text(encoding="utf-8")

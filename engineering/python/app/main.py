@@ -147,7 +147,7 @@ async def _app_lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="灵境制造 API",
-    version="2.8.0",
+    version="0.1.0",
     description="Lingjing Manufacturing - NC Machining AI Platform",
     docs_url=None if _DOCS_DISABLED else "/api/docs",
     redoc_url=None if _DOCS_DISABLED else "/api/redoc",

@@ -42,8 +42,8 @@ keywords:
   - PyTorch
   - manufacturing AI
 license: Apache-2.0
-version: "2.8.0"
-date-released: "2026-07-09"
+version: "0.1.0"
+date-released: "2026-12-14"
 preferred-citation:
   type: software
   title: "Virtual Realm Manufacturing: AI-Driven Drawing-to-NC Pipeline with Liquid Neural Networks"

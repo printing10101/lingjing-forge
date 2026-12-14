@@ -1,6 +1,6 @@
 {
   "name": "lingjing-manufacturing",
-  "version": "2.8.0",
+  "version": "0.1.0",
   "description": "AI 驱动的制造智能桌面应用 — 全栈 monorepo 根（git 门禁工具链宿主）",
   "private": true,
   "type": "module",

@@ -46,6 +46,11 @@ class TestVersionGt:
         assert version_gt("v2.8.0", "2.7.0")
 
 
+@pytest.fixture(autouse=True)
+def version_baseline(monkeypatch):
+    monkeypatch.setattr(update_check, "VERSION", "0.1.0")
+
+
 class TestCheckForUpdates:
     """check_for_updates 逻辑（mock _fetch_latest，不触网）。"""
 
@@ -53,22 +58,22 @@ class TestCheckForUpdates:
     async def test_update_available(self, monkeypatch):
         monkeypatch.setattr(
             update_check, "_fetch_latest",
-            lambda: ("v2.8.0", "https://github.com/x/y/releases/tag/v2.8.0"),
+            lambda: ("v0.1.1", "https://github.com/x/y/releases/tag/v0.1.1"),
         )
         result = await check_for_updates()
         assert result["update_available"] is True
-        assert result["latest_version"] == "v2.8.0"
+        assert result["latest_version"] == "v0.1.1"
         assert result["error"] is None
 
     @pytest.mark.asyncio
     async def test_up_to_date(self, monkeypatch):
         monkeypatch.setattr(
             update_check, "_fetch_latest",
-            lambda: ("v2.7.0", "https://github.com/x/y/releases/tag/v2.7.0"),
+            lambda: ("v0.1.0", "https://github.com/x/y/releases/tag/v0.1.0"),
         )
         result = await check_for_updates()
         assert result["update_available"] is False
-        assert result["latest_version"] == "v2.7.0"
+        assert result["latest_version"] == "v0.1.0"
         assert result["error"] is None
 
     @pytest.mark.asyncio
@@ -105,7 +110,7 @@ class TestUpdateCheckEndpoint:
     def test_endpoint_returns_shape(self, client, monkeypatch):
         monkeypatch.setattr(
             update_check, "_fetch_latest",
-            lambda: ("v2.8.0", "https://github.com/x/y/releases/tag/v2.8.0"),
+            lambda: ("v0.1.1", "https://github.com/x/y/releases/tag/v0.1.1"),
         )
         response = client.get("/api/v1/system/update-check")
         assert response.status_code == 200

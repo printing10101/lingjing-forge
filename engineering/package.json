@@ -1,6 +1,6 @@
 {
   "name": "lingjing-v4",
-  "version": "2.8.0",
+  "version": "0.1.0",
   "description": "灵境制造 - AI驱动的3D建模与工艺规划系统",
   "private": true,
   "packageManager": "pnpm@9.15.9",

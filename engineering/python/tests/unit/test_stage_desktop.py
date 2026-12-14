@@ -14,6 +14,9 @@ spec.loader.exec_module(bundle)
 
 @pytest.fixture
 def project(tmp_path):
+    tmp_path = tmp_path / "engineering" / "python"
+    tmp_path.mkdir(parents=True)
+    (tmp_path.parents[1] / "VERSION").write_text("0.1.0")
     for folder in ("app", "plugins", "config", "alembic", "desktop_runtime/backend"):
         (tmp_path / folder).mkdir(parents=True)
     for name in bundle.FILES:
@@ -32,6 +35,7 @@ def test_fresh_bundle_and_failure_preserves_previous(project, monkeypatch):
     monkeypatch.setattr(bundle.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
     bundle.stage(project)
     target = project / "desktop_staging/backend"
+    assert (target / "VERSION").read_text() == "0.1.0"
     assert (target / "app/new.py").read_text() == "test"
     assert not (target / "old.py").exists()
     assert len(list((target / "app").iterdir())) == 1
