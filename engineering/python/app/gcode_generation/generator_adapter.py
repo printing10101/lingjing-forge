@@ -171,14 +171,23 @@ def load_operation_plan(json_path: str) -> OperationPlan:
     if raw_diameter is not None:
         try:
             parsed = float(raw_diameter)
-            if math.isfinite(parsed) and parsed > 0:
+            if not isinstance(raw_diameter, bool) and math.isfinite(parsed) and parsed > 0:
                 tool_diameter_mm = parsed
             else:
                 logger.warning("OperationPlan tool_diameter_mm 非法（%s），按未提供处理", raw_diameter)
         except (TypeError, ValueError):
             logger.warning("OperationPlan tool_diameter_mm 非法（%s），按未提供处理", raw_diameter)
 
+    from app.machining_target import MachiningTarget
+
+    target = raw.get("machining_target")
+    if target is not None:
+        try:
+            target = MachiningTarget.model_validate(target).model_dump()
+        except ValueError as exc:
+            raise OperationPlanLoadError("[工艺输入] 目标几何无效。建议操作：核对毛坯及特征尺寸。") from exc
     return OperationPlan(
+        machining_target=target,
         operations=operations,
         setups=setups,
         estimated_time_min=float(raw.get("estimated_time_min", 0.0)),

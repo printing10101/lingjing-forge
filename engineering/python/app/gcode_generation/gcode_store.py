@@ -255,6 +255,7 @@ class GCodeGenerationTask:
     # 匹配刀具共识直径（mm，继承阶段 3 OperationPlan；None = 上游未携带，
     # 阶段 7 体素仿真回退配置默认值并如实标注 tool_source）
     tool_diameter_mm: float | None = None
+    machining_target: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {
@@ -286,6 +287,8 @@ class GCodeGenerationTask:
             "pending_calibration": self.pending_calibration,
             "prediction_method": self.prediction_method,
         }
+        if self.machining_target is not None:
+            result["machining_target"] = self.machining_target
         if self.tool_diameter_mm is not None:
             result["tool_diameter_mm"] = self.tool_diameter_mm
         return result

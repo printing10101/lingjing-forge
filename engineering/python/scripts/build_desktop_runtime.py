@@ -254,6 +254,10 @@ def main() -> int:
     runtime_py = runtime_dir / "runtime"
     backend_dst = runtime_dir / "backend"
 
+    if any((backend_dst / name).exists() for name in (".lnn_token", ".lnn_users.json", ".lingjing", "data")):
+        log("ERROR: [运行时构建] 已有桌面用户数据。建议操作：使用独立 --runtime-dir 构建，已有运行时可用 npm run tauri:build 重新打包。")
+        return 1
+
     # 1. 定位 Python 完整版
     python_src = args.python_src
     if python_src is None:

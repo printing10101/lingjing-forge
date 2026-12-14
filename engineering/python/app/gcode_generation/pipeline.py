@@ -485,6 +485,7 @@ class GCodeGenerationPipeline:
         # 匹配刀具共识直径（mm）随任务落盘 → report.json → 阶段 7 体素仿真；
         # 上游未携带时保持 None（阶段 7 回退配置默认并如实标注来源）
         task.tool_diameter_mm = operation_plan.tool_diameter_mm
+        task.machining_target = operation_plan.machining_target
         return report, operation_plan
 
     async def _generate(self, task, operation_plan, chatter_results, max_stepdown: float | None = None) -> tuple:
@@ -939,6 +940,8 @@ class GCodeGenerationPipeline:
             "program_number": task.program_number,
             "safe_z": task.safe_z,
             "stock_top_z": task.stock_top_z,
+            "tool_diameter_mm": task.tool_diameter_mm,
+            "machining_target": task.machining_target,
             "source_chatter_report_path": task.source_chatter_report_path,
             "source_operation_plan_path": task.source_operation_plan_path,
             "prediction_method": task.prediction_method,

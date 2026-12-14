@@ -26,6 +26,7 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from app.api.v1._shared.task_responses import TaskError, TaskSuccess
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.api.v1.gcode_generation.schemas import (
@@ -83,7 +84,8 @@ async def get_precision_info() -> dict[str, Any]:
 
 @router.post(
     "/tasks",
-    response_model=TaskCreateResponse,
+    response_model=TaskSuccess[TaskCreateResponse] | TaskError,
+    response_model_exclude_unset=True,
     summary="创建 G 代码生成任务",
 )
 async def create_task(body: TaskCreateRequest) -> dict[str, Any]:
@@ -127,7 +129,8 @@ async def run_task(task_id: str) -> dict[str, Any]:
 
 @router.get(
     "/tasks/{task_id}",
-    response_model=TaskStatusResponse,
+    response_model=TaskSuccess[TaskStatusResponse] | TaskError,
+    response_model_exclude_unset=True,
     summary="查询任务状态",
 )
 async def get_task_status(task_id: str) -> dict[str, Any]:
@@ -155,7 +158,8 @@ async def list_tasks(
 
 @router.get(
     "/tasks/{task_id}/result",
-    response_model=TaskResultResponse,
+    response_model=TaskSuccess[TaskResultResponse] | TaskError,
+    response_model_exclude_unset=True,
     summary="获取 G 代码生成结果列表 + 审核状态",
 )
 async def get_task_result(task_id: str) -> dict[str, Any]:
@@ -175,7 +179,8 @@ async def get_task_result(task_id: str) -> dict[str, Any]:
 
 @router.post(
     "/tasks/{task_id}/review",
-    response_model=ReviewResponse,
+    response_model=TaskSuccess[ReviewResponse] | TaskError,
+    response_model_exclude_unset=True,
     summary="工程师审核单个特征的 G 代码段",
 )
 async def review_feature(
@@ -209,7 +214,8 @@ async def review_feature(
 
 @router.post(
     "/tasks/{task_id}/confirm",
-    response_model=ConfirmTaskResponse,
+    response_model=TaskSuccess[ConfirmTaskResponse] | TaskError,
+    response_model_exclude_unset=True,
     summary="确认任务（REVIEWED → SUCCEEDED + 导出 G 代码 + 报告 JSON）",
 )
 async def confirm_task(

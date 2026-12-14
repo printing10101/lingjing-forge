@@ -219,9 +219,7 @@ class TestToolDiameterThreading:
     @pytest.mark.unit
     def test_report_tool_diameter_used_when_task_omits(self, tmp_path: Path):
         """任务未提供但 report.json 携带 → tool_source=report。"""
-        report_path = _build_report(
-            tmp_path, SAFE_GCODE, feature_line_ranges=[[5, 5], [8, 8]], tool_diameter_mm=6.0
-        )
+        report_path = _build_report(tmp_path, SAFE_GCODE, feature_line_ranges=[[5, 5], [8, 8]], tool_diameter_mm=6.0)
         pipeline = _make_pipeline(tmp_path)
         task = pipeline.create_task(source_gcode_report_path=report_path, cam_backend="internal_only")
 
@@ -257,3 +255,110 @@ class TestToolDiameterThreading:
                 cam_backend="internal_only",
                 tool_diameter_mm=-2.0,
             )
+
+
+def _target():
+    return dict(
+        x_min=80,
+        y_min=60,
+        length=90,
+        width=70,
+        height=50,
+        scope="complete",
+        features=[
+            dict(feature_id=f"feat_{i:03d}", type="hole", x=x, y=y, diameter=10, depth=5)
+            for i, (x, y) in enumerate([(100, 75), (150, 100)], 1)
+        ],
+    )
+
+
+@pytest.mark.parametrize("case", ["match", "missing", "extra", "tiny", "partial", "conflict", "height", "legacy"])
+def test_geometry_pipeline(tmp_path, case):
+    from app.dnc.nc_gate import get_dispatch_block_reason
+
+    path = Path(_build_report(tmp_path, SAFE_GCODE, [[5, 5], [8, 8]], 10))
+    data = json.loads(path.read_text(encoding="utf8"))
+    target = _target()
+    if case == "missing":
+        target["features"][0]["x"] = 120
+    elif case in ("extra", "partial"):
+        target["features"].pop()
+        if case == "partial":
+            target["scope"] = "partial"
+    elif case == "tiny":
+        target["features"][0]["diameter"] = 1
+        target["scope"] = "partial"  # 隔离分辨率条件，完整检查还会发现实际孔径过大
+    elif case == "height":
+        target["height"] = 49
+    if case != "legacy":
+        data["machining_target"] = target
+    path.write_text(json.dumps(data), encoding="utf8")
+    pipeline = _make_pipeline(tmp_path)
+    task = pipeline.create_task(
+        source_gcode_report_path=str(path),
+        target_machine_id="A",
+        machining_target={**target, "scope": "partial"} if case == "conflict" else None,
+    )
+    asyncio.run(pipeline.run_pipeline(task.task_id))
+    if case in ("height", "conflict"):
+        assert task.status == "failed"
+        assert task.voxel_check_passed is None
+        return
+    assert task.status == "validated", task.errors
+    check = task.geometry_check
+    assert check["status"] == {"match": "passed", "tiny": "unresolved", "partial": "partial", "legacy": "not_run"}.get(
+        case, "failed"
+    ), check
+    assert task.voxel_check_passed == (case in ("match", "legacy", "partial")), task.errors
+    if case == "missing":
+        assert check["remaining_mm3"] > 0
+        assert not task.feature_validation_results[0].voxel_check_passed
+    if case == "extra":
+        assert check["overcut_mm3"] > 0 and check["overcut_samples"]
+    if case == "partial":
+        assert check["overcut_mm3"] is None
+    for f in task.feature_validation_results:
+        pipeline.review_task(task_id=task.task_id, feature_id=f.feature_id, review_status="confirmed")
+    pipeline.confirm_task(task_id=task.task_id, reviewer="qa")
+    assert json.loads(Path(task.cam_report_path).read_text(encoding="utf8"))["geometry_check"] == check
+    assert get_dispatch_block_reason(task.source_gcode_file_path, machine_id="B")
+    reason = get_dispatch_block_reason(task.source_gcode_file_path, machine_id="A")
+    assert (reason is None) == (case == "match"), reason
+    if case == "match":
+        task.machine_profile["tool_count"] = -1
+        assert "机床配置" in get_dispatch_block_reason(task.source_gcode_file_path, machine_id="A")
+
+
+def test_cam_http_geometry(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.api.v1.cam_validation import service, routes
+
+    app = FastAPI()
+    app.include_router(routes.router)
+    for route in routes.router.routes:
+        for dep in route.dependencies:
+            app.dependency_overrides[dep.dependency] = lambda: True
+    client = TestClient(app)
+    path = _build_report(tmp_path, SAFE_GCODE, [[5, 5], [8, 8]], 10)
+    pipeline = _make_pipeline(tmp_path)
+    monkeypatch.setattr(service, "_get_pipeline", lambda: pipeline)
+    url = "/api/v1/cam-validation/tasks"
+    payload = {"gcode_report_path": path, "machining_target": _target(), "target_machine_id": "A"}
+    assert client.post(url, json={**payload, "machining_target": {}}).status_code == 422
+    created = client.post(url, json=payload).json()
+    assert created["code"] == 0, created
+    task_id = created["data"]["task_id"]
+    asyncio.run(pipeline.run_pipeline(task_id))
+    for suffix in ("", "/result"):
+        reply = client.get(f"{url}/{task_id}{suffix}").json()
+        assert reply["data"]["geometry_check"]["status"] == "passed", reply
+        assert reply["data"]["target_machine_id"] == "A"
+        assert reply["data"]["voxel_tool_source"] == "report"
+    for feature_id in ("feat_001", "feat_002"):
+        reviewed = client.post(
+            f"{url}/{task_id}/review", params={"feature_id": feature_id}, json={"action": "confirmed"}
+        ).json()
+        assert reviewed["data"]["review_status"] == "confirmed", reviewed
+    confirmed = client.post(f"{url}/{task_id}/confirm").json()
+    assert confirmed["data"]["status"] == "succeeded", confirmed

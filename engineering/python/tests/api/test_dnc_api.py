@@ -252,7 +252,8 @@ class TestNCProgramDispatchGate:
         import hashlib
         from pathlib import Path
 
-        from app.cam_validation.cam_store import CamValidationTask
+        from app.cam_validation.cam_store import CamValidationTask, FeatureValidationResult
+        from app.simulation.kinematics import load_profile
 
         cam_store.add_task(
             CamValidationTask(
@@ -262,6 +263,14 @@ class TestNCProgramDispatchGate:
                 source_gcode_sha256=hashlib.sha256(Path(program_path).read_bytes()).hexdigest(),
                 controller_type="fanuc_0i",
                 status=status,
+                target_machine_id="TEST-CNC-001",
+                machine_profile_id="vmc_850",
+                machine_profile=load_profile("vmc_850").to_dict(),
+                feature_validation_results=[FeatureValidationResult(
+                    feature_id="F1",feature_type="hole",line_range=(1,3),review_status="confirmed",
+                    internal_check_passed=True,cam_check_passed=True)],
+                geometry_check={"status": "passed", "scope": "complete"},
+                voxel_tool_source="actual",
                 voxel_check_passed=voxel,
                 kinematics_check_passed=True if voxel is not None else None,
                 completed_at=time.time(),

@@ -10,6 +10,10 @@
 
 ## 文档目录
 
+[加工几何校验与 DNC 升级说明](cam-geometry.md) · 目标几何、报告字段和兼容边界。
+
+[STEP 实体与 NC 程序对比](solid-comparison.md) · 坐标配准、三维偏差、原始行定位和工时比较。
+
 | 文档 | 用途 |
 |------|------|
 | [OpenAPI 规范](./openapi.json) | OpenAPI 3.0.3 完整机器可读规范（与代码同步） |

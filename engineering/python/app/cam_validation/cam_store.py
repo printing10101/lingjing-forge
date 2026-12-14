@@ -40,6 +40,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import uuid
 from dataclasses import dataclass, field
@@ -344,6 +345,12 @@ class CamValidationTask:
     # 实际装刀参数（可选，创建任务时由工程师/刀具表显式提供）
     tool_diameter_mm: float | None = None
     tool_type: str = ""
+    approval_superseded: bool = False
+    target_machine_id: str = ""
+    machine_profile_id: str = ""
+    machine_profile: dict[str, Any] = field(default_factory=dict)
+    machining_target: dict[str, Any] | None = None
+    geometry_check: dict[str, Any] = field(default_factory=lambda: {"status": "not_run"})
     # 程序级运动学校验（行程/主轴/进给/快移扎刀/装刀；None = 未执行/旧任务）
     kinematics_check_passed: bool | None = None
     kinematics_error_count: int = 0
@@ -391,6 +398,11 @@ class CamValidationTask:
             "voxel_tool_source": self.voxel_tool_source,
             "tool_diameter_mm": self.tool_diameter_mm,
             "tool_type": self.tool_type,
+            "target_machine_id": self.target_machine_id,
+            "machine_profile_id": self.machine_profile_id,
+            "machine_profile": self.machine_profile,
+            "machining_target": self.machining_target,
+            "geometry_check": self.geometry_check,
             "kinematics_check_passed": self.kinematics_check_passed,
             "kinematics_error_count": self.kinematics_error_count,
             "cam_validation_required": self.cam_validation_required,
@@ -433,6 +445,23 @@ class CamTaskStore(InMemoryTaskStore):
         super().__init__()
         if not hasattr(self, "_cam_call_lock"):
             self._cam_call_lock = threading.Lock()
+
+    def delete_task(self, task_id: str, allow_delete_succeeded: bool = False) -> None:
+        """Removing a newer attempt must not reactivate an older approval."""
+        with self._tasks_lock:
+            task = self._tasks.get(task_id)
+            if task is None:
+                raise self._task_error(f"任务不存在: {task_id}")
+            if task.status == CamValidationTaskStatus.SUCCEEDED.value:
+                raise self._review_error(self._succeeded_delete_message(task_id))
+            if task.source_gcode_file_path:
+                path = os.path.normcase(os.path.abspath(task.source_gcode_file_path))
+                for other in self._tasks.values():
+                    if (other.source_gcode_file_path
+                        and os.path.normcase(os.path.abspath(other.source_gcode_file_path)) == path
+                        and (other.started_at or other.completed_at) <= (task.started_at or task.completed_at)):
+                        other.approval_superseded = True
+            del self._tasks[task_id]
 
     def _task_error(self, message: str) -> Exception:
         return CamValidationError(safe_error_message(ValueError(message)))

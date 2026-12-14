@@ -657,7 +657,7 @@ class DxfProcessService:
                     "operations": len(op.operations) if op else 0,
                     "estimated_time_min": round(op.estimated_time_min, 1) if op else 0.0,
                     "holes": len(holes),
-                    "stock_top_z": 50.0 if stock_top_z is None else stock_top_z,
+                    "stock_top_z": resolved_stock_top,
                     "max_stepdown": max_stepdown,
                     "operation_plan": op.to_dict() if op else {},
                     "simulation": process_result.simulation,

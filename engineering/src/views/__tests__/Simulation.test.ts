@@ -124,7 +124,7 @@ describe('Simulation.vue', () => {
     const wrapper = mountSimulation()
     await flushPromises()
     const tabs = wrapper.findAll('.sim-tab-item')
-    expect(tabs.length).toBe(3)
+    expect(tabs.length).toBe(5)
     expect(tabs[0].classes()).toContain('active')
   })
 
@@ -133,6 +133,7 @@ describe('Simulation.vue', () => {
     await flushPromises()
     const tabs = wrapper.findAll('.sim-tab-item')
     await tabs[1].trigger('click')
+    expect(wrapper.find('.geometry').isVisible()).toBe(true)
     expect(tabs[1].classes()).toContain('active')
     expect(tabs[0].classes()).not.toContain('active')
   })

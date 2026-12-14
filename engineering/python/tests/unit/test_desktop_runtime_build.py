@@ -185,3 +185,11 @@ def test_repository_ships_parameter_weights():
         weight = backend / rel
         assert weight.is_file(), f"缺少随安装包分发的权重: {rel}"
         assert weight.stat().st_size > 10_000, f"权重文件可疑（过小）: {rel}"
+
+
+def test_runtime_build_preserves_local_state(monkeypatch, tmp_path):
+    data = tmp_path / "backend" / ".lingjing"
+    data.mkdir(parents=True)
+    monkeypatch.setattr(build.sys, "argv", ["build", "--runtime-dir", str(tmp_path)])
+    assert build.main() == 1
+    assert data.is_dir()

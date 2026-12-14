@@ -51,6 +51,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from app.cam_validation.cam_store import VoxelValidationError
+from app.cam_validation.geometry import compare_geometry
+from app.machining_target import MachiningTarget
 from app.simulation.fixed_cycle_expander import expand_fixed_cycles
 from app.simulation.rust_engine import VoxelCutter, is_rust_available
 from app.simulation.toolpath_parser import ToolpathParser
@@ -130,6 +132,7 @@ class VoxelValidationReport:
     tool_diameter_mm: float = 0.0
     tool_type: str = ""
     tool_source: str = "config_default"
+    geometry: dict[str, Any] = field(default_factory=lambda: {"status": "not_run"})
     undercut_count: int = 0
     undercut_features: list[dict[str, Any]] = field(default_factory=list)
     estimated_cycle_time_sec: float = 0.0
@@ -156,6 +159,7 @@ class VoxelValidationReport:
             "tool_diameter_mm": self.tool_diameter_mm,
             "tool_type": self.tool_type,
             "tool_source": self.tool_source,
+            "geometry": self.geometry,
             "undercut_count": self.undercut_count,
             "undercut_features": [dict(item) for item in self.undercut_features],
             "estimated_cycle_time_sec": round(self.estimated_cycle_time_sec, 2),
@@ -282,6 +286,7 @@ class VoxelValidator:
         breakthrough_tolerance_mm: float | None = None,
         expected_features: list[dict[str, Any]] | None = None,
         undercut_tolerance_ratio: float = 0.25,
+        target: MachiningTarget | None = None,
         tool_diameters_by_id: dict[int, float] | None = None,
     ) -> VoxelValidationReport:
         """执行体素材料去除仿真校验。
@@ -432,7 +437,12 @@ class VoxelValidator:
             [[float(p[0]), float(p[1])] for seg in segments for p in (seg.start, seg.end)],
             dtype=float,
         )
-        if prog_pts.size:
+        if target is not None:
+            if expected_features or target.height != stock_top_z or target.height != stock_height:
+                raise VoxelValidationError("[几何校验] 目标与毛坯基准冲突。建议操作：核对目标来源及毛坯顶面。")
+            grid_length, grid_width = target.length, target.width
+            bbox_min = np.array([target.x_min, target.y_min, 0.0])
+        elif prog_pts.size:
             span_x = float(prog_pts[:, 0].max() - prog_pts[:, 0].min())
             span_y = float(prog_pts[:, 1].max() - prog_pts[:, 1].min())
             center_x = float(prog_pts[:, 0].max() + prog_pts[:, 0].min()) / 2.0
@@ -450,6 +460,9 @@ class VoxelValidator:
         else:
             grid_length, grid_width = float(stock_length), float(stock_width)
             bbox_min = np.array([0.0, 0.0, 0.0])
+        shape = [math.ceil((dim + 2 * padding) / voxel_size) for dim in (grid_length, grid_width, stock_height)]
+        if math.prod(shape) > 128_000_000 or shape[0] * shape[1] > 4_000_000:
+            raise VoxelValidationError("[体素校验] 网格超出计算预算。建议操作：核对单位、尺寸和分辨率。")
         voxel_grid = self._build_box_grid(grid_length, grid_width, stock_height, voxel_size, padding)
         voxel_count = int(voxel_grid.sum())
 
@@ -569,7 +582,20 @@ class VoxelValidator:
         # 仅判碰撞/空切会放行「用 Ø10 钻头在 Ø38.2 孔中心钻一刀」或「漏孔/深度不足」的程序；
         # 当调用方传入 expected_features 时，逐特征检查毛坯目标区域内残留体素比例。
         undercut_features: list[dict[str, Any]] = []
-        if expected_features:
+        geometry = {"status": "not_run"}
+        if target is not None:
+            geometry = compare_geometry(voxel_grid, target, voxel_size, padding)
+            if not cycle_stats.complete and geometry["status"] != "failed":
+                geometry["status"] = "unsupported"
+            undercut_features = [f for f in geometry["features"] if f["status"] == "undercut"]
+            if geometry["status"] in ("failed", "unresolved", "unsupported"):
+                severity = "critical"
+                warnings.append(
+                    f"几何校验未通过，欠切 {len(undercut_features)} 项，"
+                    f"过切体积 {geometry['overcut_mm3'] if target.scope == 'complete' else '未检查'}，"
+                    "请检查特征明细和体素分辨率。"
+                )
+        elif expected_features:
             undercut_features = self._check_expected_features(
                 voxel_grid=voxel_grid,
                 bbox_min=bbox_min,
@@ -607,7 +633,9 @@ class VoxelValidator:
         warnings.extend(kinematics["kinematic_warnings"])
 
         report = VoxelValidationReport(
-            passed=not collision_positions and not empty_cut and not undercut_features,
+            passed=not collision_positions and not empty_cut and not undercut_features
+            and geometry["status"] not in ("failed", "unresolved", "unsupported"),
+            geometry=geometry,
             engine="rust" if is_rust_available() else "python",
             voxel_size_mm=voxel_size,
             total_segments=len(segments),

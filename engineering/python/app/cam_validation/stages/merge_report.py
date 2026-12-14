@@ -306,6 +306,11 @@ class MergeReportMixin:
             # 体素材料去除仿真摘要（闭环强制层；passed=null 表示未执行，
             # DNC 下发闸门对 null 按"未通过"处理；tool_source 标注仿真
             # 刀具来源：actual=任务提供 / report=阶段6携带 / config_default=默认）
+            "geometry_check": task.geometry_check,
+            "machine_profile_id": task.machine_profile_id,
+            "machine_profile": task.machine_profile,
+            "target_machine_id": task.target_machine_id,
+            "kinematics_check_passed": task.kinematics_check_passed,
             "voxel_simulation_report": {
                 "passed": task.voxel_check_passed,
                 "engine": task.voxel_engine,

@@ -124,9 +124,7 @@ class TestDispatchGate:
         """SUCCEEDED 但运动学校验未执行（None，闭环上线前任务）→ 拦截。"""
         program = tmp_path / "part.nc"
         program.write_text("G90 G21\nM30\n", encoding="utf-8")
-        cam_store.add_task(
-            _make_task("cam_gate_kin_none", str(program), kinematics_check_passed=None)
-        )
+        cam_store.add_task(_make_task("cam_gate_kin_none", str(program), kinematics_check_passed=None))
         reason = get_dispatch_block_reason(str(program))
         assert reason is not None
         assert "运动学" in reason
@@ -194,9 +192,7 @@ class TestDispatchGateEscapeHatch:
     ):
         """逃生阀开启时，无校验记录的程序放行，且审计记录落盘（哈希链日志）。"""
         monkeypatch.setenv(ALLOW_UNVALIDATED_ENV, "1")
-        monkeypatch.setattr(
-            "app.audit.audit_log.get_audit_log", lambda: AuditLog(log_dir=str(tmp_path))
-        )
+        monkeypatch.setattr("app.audit.audit_log.get_audit_log", lambda: AuditLog(log_dir=str(tmp_path)))
         program = tmp_path / "legacy.nc"
         program.write_text("O1234\nM30\n", encoding="utf-8")
         assert get_dispatch_block_reason(str(program), machine_id="machine_01") is None
@@ -213,9 +209,7 @@ class TestDispatchGateEscapeHatch:
         assert event["entry_hash"] and event["prev_hash"] == "GENESIS"
 
     @pytest.mark.unit
-    def test_audit_failure_blocks_unvalidated_dispatch(
-        self, cam_store: CamTaskStore, tmp_path: Path, monkeypatch
-    ):
+    def test_audit_failure_blocks_unvalidated_dispatch(self, cam_store: CamTaskStore, tmp_path: Path, monkeypatch):
         """审计写入失败 → 逃生阀放行同样失败（无留痕的未校验下发必须 fail-closed）。"""
         monkeypatch.setenv(ALLOW_UNVALIDATED_ENV, "1")
 
@@ -223,9 +217,7 @@ class TestDispatchGateEscapeHatch:
             def log_security_event(self, **_kwargs):
                 raise RuntimeError("Failed to write security audit log (disk full)")
 
-        monkeypatch.setattr(
-            "app.audit.audit_log.get_audit_log", lambda: _BrokenAuditLog()
-        )
+        monkeypatch.setattr("app.audit.audit_log.get_audit_log", lambda: _BrokenAuditLog())
         program = tmp_path / "legacy3.nc"
         program.write_text("O1234\nM30\n", encoding="utf-8")
         with pytest.raises(RuntimeError, match="audit log"):
@@ -239,3 +231,19 @@ class TestDispatchGateEscapeHatch:
         program = tmp_path / "legacy2.nc"
         program.write_text("O1234\nM30\n", encoding="utf-8")
         assert get_dispatch_block_reason(str(program)) is not None
+
+
+@pytest.mark.parametrize("status", ["failed", "running", "pending", "reviewed", "timeout"])
+def test_newer_attempt_supersedes_old_approval(cam_store, tmp_path, status):
+    path = tmp_path / "part.nc"
+    path.write_bytes(b"test")
+    old = _make_task("older", str(path))
+    old.started_at = 1
+    newer = _make_task("newer", str(path), status=status)
+    newer.started_at = 2
+    newer.completed_at = 0
+    cam_store.add_task(old)
+    cam_store.add_task(newer)
+    assert status in get_dispatch_block_reason(str(path))
+    cam_store.delete_task(newer.task_id)
+    assert "失效" in get_dispatch_block_reason(str(path))

@@ -101,6 +101,11 @@ def test_step_to_nc_pipeline_on_golden_and_real_parts(tmp_path: Path):
             controller_type=ctl,
         )
         assert summary["hole_count"] == expected_holes, f"{step_path.name} 孔数不匹配"
+        if expected_holes:
+            assert len(summary["machining_target"]["features"]) == expected_holes
+            assert summary["machining_target"]["scope"] == "partial"
+        else:
+            assert summary["machining_target"] is None
         assert summary["voxel_passed"] is True, f"{step_path.name} 体素校验失败"
         assert summary["collision_count"] == 0
         assert summary["undercut_count"] == 0

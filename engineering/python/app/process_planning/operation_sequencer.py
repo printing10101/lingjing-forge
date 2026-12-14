@@ -123,6 +123,7 @@ class OperationPlan:
     face_change_count: int = 0
     fixture_recommendations: list[FixtureRecommendation] = field(default_factory=list)
     tool_diameter_mm: float | None = None
+    machining_target: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Convert the operation plan to a dictionary representation.
@@ -146,6 +147,8 @@ class OperationPlan:
             "face_change_count": self.face_change_count,
             "fixture_recommendations": [fr.to_dict() for fr in self.fixture_recommendations],
         }
+        if self.machining_target is not None:
+            result["machining_target"] = self.machining_target
         if self.tool_diameter_mm is not None:
             result["tool_diameter_mm"] = self.tool_diameter_mm
         return result

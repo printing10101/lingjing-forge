@@ -1330,6 +1330,8 @@ export default {
     statPassCount: "Passed",
     statCollisionCount: "Collisions",
     statAvgDuration: "Avg Duration",
+    tabGeometry: "Geometry check",
+    tabSolid: "Solid comparison",
     tabSimulation: "NC Code Simulation",
     tabFem: "FEM Analysis",
     tabExport: "Export",

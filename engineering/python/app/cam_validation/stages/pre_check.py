@@ -75,6 +75,8 @@ class PreCheckMixin:
         cam_backend: str = "internal_only",
         tool_diameter_mm: float | None = None,
         tool_type: str = "",
+        target_machine_id: str = "",
+        machining_target: dict[str, Any] | None = None,
     ) -> CamValidationTask:
         """创建 CAM 校验任务（PENDING）。
 
@@ -148,6 +150,8 @@ class PreCheckMixin:
             cam_validation_required=True,  # 项目记忆硬约束：始终 True
             tool_diameter_mm=float(tool_diameter_mm) if tool_diameter_mm is not None else None,
             tool_type=tool_type,
+            target_machine_id=target_machine_id.strip(),
+            machining_target=machining_target,
         )
         self._store.add_task(task)
         logger.info(

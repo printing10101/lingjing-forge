@@ -36,6 +36,10 @@
       @update:show-collision-detail="showCollisionDetail = $event"
     />
 
+    <GeometryCheckPanel v-show="activeTab === 'geometry'" />
+
+    <SolidWorkbench v-if="openedSolid" v-show="activeTab === 'solid'" :gcode="gcode" />
+
     <!-- Tab 2: FEM Analysis -->
     <SimulationFemTab
       v-show="activeTab === 'fem'"
@@ -71,7 +75,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from "vue";
+import { ref, onMounted, onUnmounted, defineAsyncComponent, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage } from "element-plus";
 import {
@@ -81,6 +85,7 @@ import {
   useSimulationHistory,
   useSimulationRunner,
 } from "@/composables/simulation";
+import GeometryCheckPanel from "@/components/simulation/GeometryCheckPanel.vue";
 import SimulationPageHeader from "@/components/simulation/SimulationPageHeader.vue";
 import SimulationStatsRow from "@/components/simulation/SimulationStatsRow.vue";
 import SimulationTabSwitcher from "@/components/simulation/SimulationTabSwitcher.vue";
@@ -90,7 +95,10 @@ import SimulationExportTab from "@/components/simulation/SimulationExportTab.vue
 import CollisionAlertModal from "@/components/simulation/CollisionAlertModal.vue";
 
 const ncTabRef = ref<InstanceType<typeof SimulationNcTab> | null>(null);
+const SolidWorkbench = defineAsyncComponent(() => import("@/components/simulation/SolidWorkbench.vue"));
 const activeTab = ref<string>("simulation");
+const openedSolid = ref(false);
+watch(activeTab, tab => { if(tab === 'solid') openedSolid.value = true; });
 const { t } = useI18n();
 
 // 历史与统计

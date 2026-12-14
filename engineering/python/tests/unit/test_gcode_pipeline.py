@@ -68,7 +68,7 @@ def _fgcr(feature_id="f1", status=GCodeReviewStatus.PENDING.value, **kw) -> Feat
     )
     r.review_status = status
     r.gcode_lines = kw.get("gcode_lines", ["G01 X0 Y0"])
-    r.line_range = (kw.get("line_range", (0, 0)),)
+    r.line_range = kw.get("line_range", (0, 0))
     return r
 
 
@@ -308,6 +308,9 @@ class TestConfirmTask:
 
     def test_confirm_success_exports(self, tmp_path):
         t = _task(status=GCodeGenerationTaskStatus.REVIEWED.value, workspace=tmp_path)
+        t.tool_diameter_mm = 8.5
+        t.machining_target = dict(scope="partial", x_min=0, y_min=0, length=80, width=80, height=50,
+                                  features=[dict(feature_id="f1",type="hole",x=20,y=20,depth=8,diameter=10)])
         t.feature_gcode_results = [_fgcr(status=GCodeReviewStatus.CONFIRMED.value)]
         TaskStore().add_task(t)
         p = _make_pipeline()
@@ -322,6 +325,23 @@ class TestConfirmTask:
         assert data["cam_validation_required"] is True
         assert data["task_status"] == "succeeded"
         assert len(data["feature_results"]) == 1
+        assert data["tool_diameter_mm"] == 8.5
+        assert data["machining_target"] == t.machining_target
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from app.api.v1.gcode_generation.routes import router
+        from app.api.v1.cam_validation._helpers import _resolve_upstream_gcode_calibrated
+
+        app = FastAPI()
+        app.include_router(router)
+        for route in router.routes:
+            for dep in route.dependencies:
+                app.dependency_overrides[dep.dependency] = lambda: True
+        client = TestClient(app)
+        for suffix in ("","/result"):
+            reply = client.get(f"{router.prefix}/tasks/gc-1{suffix}").json()
+            assert reply["data"]["gcode_report_path"] == result.gcode_report_path,reply
+        assert _resolve_upstream_gcode_calibrated("gc-1")[0] == result.gcode_report_path
 
 
 # export_gcode / delete_task

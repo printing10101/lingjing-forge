@@ -32,8 +32,7 @@ logger = logging.getLogger(__name__)
 
 # 常量
 
-# 默认毛坯尺寸（mm）：阶段 6 GCodeReport 未携带 stock_length/width/height，
-# 阶段 7 使用合理默认值（与阶段 6 默认对齐）。
+# 仅用于缺少目标几何时的预览。未执行几何检查的结果不能用于常规 DNC 发送。
 # stock_height = stock_top_z（保证 StockModel 一致性，避免触发警告）
 _DEFAULT_STOCK_LENGTH_MM: float = 200.0
 _DEFAULT_STOCK_WIDTH_MM: float = 150.0

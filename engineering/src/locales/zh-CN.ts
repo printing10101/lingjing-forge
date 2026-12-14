@@ -1299,6 +1299,8 @@ export default {
     statPassCount: "通过次数",
     statCollisionCount: "碰撞次数",
     statAvgDuration: "平均耗时",
+    tabGeometry: "加工几何校验",
+    tabSolid: "实体对比",
     tabSimulation: "NC 代码仿真",
     tabFem: "有限元分析",
     tabExport: "导出管理",

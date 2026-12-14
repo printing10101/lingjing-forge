@@ -51,14 +51,18 @@ class TestProcessEndToEnd:
         text = nc_files[0].read_text(encoding="utf-8")
         lines = text.splitlines()
         assert len(lines) > 20, f"程序行数过少，疑似空壳: {len(lines)} 行"
-        assert any(l.lstrip().startswith(("G0", "G1", "G2", "G3")) for l in lines), (
+        assert any(line.lstrip().startswith(("G0", "G1", "G2", "G3")) for line in lines), (
             "缺少运动指令"
         )
-        assert any(l.lstrip().startswith("M30") for l in lines), "缺少程序结束符 M30"
+        assert any(line.lstrip().startswith("M30") for line in lines), "缺少程序结束符 M30"
 
         gcode_summary = result.gcode.summary
         assert gcode_summary["controller"] == "fanuc_0i"
         assert gcode_summary["holes"] == 4
+        target = gcode_summary["operation_plan"]["machining_target"]
+        assert target["scope"] == "partial"
+        assert len(target["features"]) == 4
+        assert target["height"] == gcode_summary["stock_top_z"]
         assert gcode_summary["operations"] > 0
 
     def test_unknown_controller_falls_back_to_fanuc(self, dxf_with_4_holes, tmp_path):

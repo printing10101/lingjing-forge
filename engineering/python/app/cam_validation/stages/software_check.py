@@ -34,6 +34,7 @@ from app.cam_validation.cam_store import (
     CamValidationTaskStatus,
     FeatureValidationResult,
 )
+from app.machining_target import MachiningTarget
 from app.core.safe_errors import safe_error_message
 from app.simulation.kinematics import (
     KinematicsValidator,
@@ -104,6 +105,16 @@ class SoftwareCheckMixin:
         # 标记为 RUNNING（不覆盖 started_at，保留创建时间作为排序依据）
         task.status = CamValidationTaskStatus.RUNNING.value
         task.error_message = ""
+        task.geometry_check = {"status": "not_run"}
+        task.voxel_check_passed = None
+        task.kinematics_check_passed = None
+        task.machine_profile_id = ""
+        task.machine_profile = {}
+        task.voxel_collision_count = task.kinematics_error_count = 0
+        task.voxel_engine = task.voxel_tool_source = ""
+        task.voxel_tool_diameter_mm = 0
+        task.feature_validation_results = []
+        task.total_features = task.failed_features = task.passed_features = 0
         task.errors = []
         task.warnings = []
         self._store.update_task(task)
@@ -194,16 +205,36 @@ class SoftwareCheckMixin:
         # 3. 执行内部预校验（InternalValidator）
         # stock_height = stock_top_z（保证 StockModel 一致性，避免警告）
         stock_height = task.stock_top_z
+        reported = load_result.machining_target
+        supplied = task.machining_target
+        try:
+            target = MachiningTarget.model_validate(reported) if reported is not None else None
+            if supplied is not None:
+                explicit = MachiningTarget.model_validate(supplied)
+                if target is not None and not explicit.includes(target):
+                    raise CamValidationPipelineError("[几何校验] 两份目标几何冲突。建议操作：核对设计版本后重新提交。")
+                target = explicit
+        except ValueError as exc:
+            raise CamValidationPipelineError("[几何校验] 目标几何无效。建议操作：核对毛坯、单位及特征尺寸。") from exc
+        if target and target.height != stock_height:
+            raise CamValidationPipelineError("[几何校验] 毛坯高度与程序基准冲突。建议操作：核对阶段 6 毛坯顶面。")
+        length = target.length if target else _DEFAULT_STOCK_LENGTH_MM
+        width = target.width if target else _DEFAULT_STOCK_WIDTH_MM
+        if not target:
+            task.warnings.append("缺少设计目标，使用默认毛坯与程序包络，未检查过切、欠切和漏加工。")
+        elif target.scope == "partial":
+            task.warnings.append("仅检查指定特征的残留材料，未检查过切和其他特征。")
         collision_report, updated_features = self._validator.validate(
             gcode_text=load_result.gcode_text,
             feature_results=feature_results,
             controller_type=task.controller_type,
             safe_z=task.safe_z,
             stock_top_z=task.stock_top_z,
-            stock_length=_DEFAULT_STOCK_LENGTH_MM,
-            stock_width=_DEFAULT_STOCK_WIDTH_MM,
+            stock_length=length,
+            stock_width=width,
             stock_height=stock_height,
             mode=_DEFAULT_MODE,
+            **({"stock_center": (target.x_min + length / 2, target.y_min + width / 2)} if target else {}),
         )
 
         # 3.5 程序级运动学校验（行程/主轴/进给/快移扎刀/装刀/程序完整性）。
@@ -212,6 +243,8 @@ class SoftwareCheckMixin:
         cfg = getattr(self, "_cfg", None)
         if cfg is not None and getattr(cfg, "kinematics_enabled", True):
             kin_profile = load_profile(getattr(cfg, "kinematics_machine_id", "vmc_850"))
+            task.machine_profile_id = kin_profile.machine_id
+            task.machine_profile = kin_profile.to_dict()
             kin_validator = KinematicsValidator(kin_profile)
             kin_report = kin_validator.validate(
                 load_result.gcode_text,
@@ -260,13 +293,19 @@ class SoftwareCheckMixin:
                 controller_type=task.controller_type,
                 safe_z=task.safe_z,
                 stock_top_z=task.stock_top_z,
-                stock_length=_DEFAULT_STOCK_LENGTH_MM,
-                stock_width=_DEFAULT_STOCK_WIDTH_MM,
+                stock_length=length,
+                stock_width=width,
                 stock_height=stock_height,
                 tool_diameter_mm=voxel_tool_diameter,
                 tool_type=task.tool_type,
                 tool_source=voxel_tool_source,
+                **({"target": target} if target else {}),
             )
+            task.geometry_check = {
+                **voxel_report.geometry,
+                "source": "explicit" if supplied is not None else "report" if reported is not None else "default",
+                "stock": target.model_dump(exclude={"features"}) if target else None,
+            }
             task.voxel_check_passed = voxel_report.passed
             task.voxel_collision_count = voxel_report.collision_count
             task.voxel_engine = voxel_report.engine
@@ -303,6 +342,10 @@ class SoftwareCheckMixin:
                     fr.voxel_collision_blocks = []
                     fr.voxel_check_passed = True
 
+            failed_ids = {f["feature_id"] for f in task.geometry_check.get("features", []) if f["status"] != "passed"}
+            for fr in updated_features:
+                if fr.feature_id in failed_ids:
+                    fr.voxel_check_passed = False
             for w in voxel_report.warnings:
                 if w not in task.warnings:
                     task.warnings.append(w)
@@ -310,7 +353,7 @@ class SoftwareCheckMixin:
             if not voxel_report.passed:
                 task.errors.append(
                     f"体素材料去除仿真未通过：{voxel_report.collision_count} 处碰撞"
-                    f"（severity={voxel_report.severity}，engine={voxel_report.engine}）。"
+                    f"，几何检查 {task.geometry_check['status']}（severity={voxel_report.severity}，engine={voxel_report.engine}）。"
                     f"DNC 下发将被闸门拦截，请回阶段 6 修改刀轨后重新生成。"
                 )
         else:

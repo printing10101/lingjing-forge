@@ -22,7 +22,7 @@
 </template>
 
 <script setup lang="ts">
-import { VideoPlay, Monitor, Download } from '@element-plus/icons-vue'
+import { VideoPlay, Monitor, Download, Aim } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -35,6 +35,8 @@ interface Tab {
 
 const tabs: Tab[] = [
   { key: 'simulation', label: t('simulationPage.tabSimulation'), icon: VideoPlay },
+  { key: 'geometry', label: t('simulationPage.tabGeometry'), icon: Aim },
+  { key: 'solid', label: t('simulationPage.tabSolid'), icon: Monitor },
   { key: 'fem', label: t('simulationPage.tabFem'), icon: Monitor },
   { key: 'export', label: t('simulationPage.tabExport'), icon: Download },
 ]
@@ -57,6 +59,7 @@ const emit = defineEmits<{
 
 .sim-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from pydantic import BaseModel, Field
+from app.machining_target import MachiningTarget
 
 
 class TaskCreateRequest(BaseModel):
@@ -71,8 +72,10 @@ class TaskCreateRequest(BaseModel):
             "powermill / manual。CAM 软件不可用时自动降级到 manual。"
         ),
     )
+    machining_target: MachiningTarget | None = None
+    target_machine_id: str = Field(default="", max_length=128)
     tool_diameter_mm: float | None = Field(
-        default=None,
+        default=None, gt=0, strict=True, allow_inf_nan=False,
         description=(
             "实际装刀直径 (mm，可选)。提供时体素材料去除仿真基于该直径执行"
             "（tool_source=actual）；缺省回退配置默认值并向任务写警告，"
@@ -99,7 +102,19 @@ class TaskCreateResponse(BaseModel):
     cam_disclaimer: dict[str, Any]
 
 
-class TaskStatusResponse(BaseModel):
+class CheckSummary(BaseModel):
+    geometry_check: dict[str, Any]
+    target_machine_id: str
+    machine_profile_id: str
+    kinematics_check_passed: bool | None
+    voxel_check_passed: bool | None
+    voxel_collision_count: int
+    voxel_engine: str
+    voxel_tool_diameter_mm: float
+    voxel_tool_source: str
+
+
+class TaskStatusResponse(CheckSummary):
     """任务状态响应（含审核进度 + 校验统计）。"""
 
     task_id: str
@@ -142,6 +157,8 @@ class FeatureValidationResultResponse(BaseModel):
     feature_id: str
     feature_type: str
     line_range: list[int]
+    voxel_check_passed: bool
+    voxel_collision_blocks: list[int]
     internal_check_passed: bool
     internal_events: list[dict[str, Any]]
     cam_check_passed: bool
@@ -157,7 +174,7 @@ class FeatureValidationResultResponse(BaseModel):
     warning: str
 
 
-class TaskResultResponse(BaseModel):
+class TaskResultResponse(CheckSummary):
     """CAM 校验任务结果摘要（含全部特征校验结果列表）。"""
 
     task_id: str

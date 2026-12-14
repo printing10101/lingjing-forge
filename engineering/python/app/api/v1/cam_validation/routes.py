@@ -41,10 +41,15 @@ prefix: /api/v1/cam-validation
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import threading
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Form, UploadFile
+from app.core.response import ErrorCode, error, success
+from app.utils.upload_security import validate_upload
+from app.api.v1._shared.task_responses import TaskError, TaskSuccess
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.auth.permissions import require_permission
@@ -88,6 +93,44 @@ router = APIRouter(
 # 端点实现
 
 
+_solid_worker = threading.BoundedSemaphore(1)
+
+
+def _compare_solid(content: bytes, options: str) -> dict[str, Any]:
+    from app.cam_validation.solid_comparison import Comparison, compare_programs
+    from app.cam_validation.solid_reference import SolidInputError
+    from pydantic import ValidationError
+
+    if not _solid_worker.acquire(blocking=False):
+        return error(ErrorCode.SERVICE_UNAVAILABLE, "实体分析正在运行。建议操作：完成后重试。")
+    try:
+        try:
+            settings = Comparison.model_validate_json(options)
+        except ValidationError:
+            return error(ErrorCode.INVALID_REQUEST, "[实体对比] 参数无效。建议操作：检查尺寸、程序长度和刀具参数。")
+        return success(data=compare_programs(content, settings))
+    except SolidInputError as exc:
+        return error(ErrorCode.INVALID_REQUEST, f"[实体对比] {exc}。建议操作：检查实体、毛坯与采样参数。")
+    except (ValueError, RuntimeError) as exc:
+        logger.info("STEP comparison rejected: %s", type(exc).__name__)
+        return error(
+            ErrorCode.INVALID_REQUEST, "[实体对比] 无法分析目标。建议操作：核对 STEP 单实体、网格精度和毛坯包络。"
+        )
+    finally:
+        _solid_worker.release()
+
+
+@router.post("/solid-comparison", dependencies=[Depends(require_permission("cam_validation:run"))])
+async def solid_comparison(
+    file: UploadFile = File(...), options: str = Form(..., max_length=2000000)
+) -> dict[str, Any]:
+    """STEP 单实体与候选 NC 的离线偏差、行号和工时比较，不写入 CAM 审核记录。"""
+    content = await validate_upload(
+        file, max_size=24 * 1024 * 1024, allowed_extensions={".step", ".stp"}, allowed_mimes={"application/step"}
+    )
+    return await asyncio.to_thread(_compare_solid,content,options)
+
+
 @router.get("/precision_info")
 async def get_precision_info() -> dict[str, Any]:
     """查询当前精度档位信息、可用 CAM 后端与工业硬门槛（不创建任务）。
@@ -103,7 +146,8 @@ async def get_precision_info() -> dict[str, Any]:
 
 @router.post(
     "/tasks",
-    response_model=TaskCreateResponse,
+    response_model=TaskSuccess[TaskCreateResponse] | TaskError,
+    response_model_exclude_unset=True,
     summary="创建 CAM 校验任务",
     dependencies=[Depends(require_permission("cam_validation:create"))],
 )
@@ -150,7 +194,8 @@ async def run_task(task_id: str) -> dict[str, Any]:
 
 @router.get(
     "/tasks/{task_id}",
-    response_model=TaskStatusResponse,
+    response_model=TaskSuccess[TaskStatusResponse] | TaskError,
+    response_model_exclude_unset=True,
     summary="查询任务状态",
 )
 async def get_task_status(task_id: str) -> dict[str, Any]:
@@ -178,7 +223,8 @@ async def list_tasks(
 
 @router.get(
     "/tasks/{task_id}/result",
-    response_model=TaskResultResponse,
+    response_model=TaskSuccess[TaskResultResponse] | TaskError,
+    response_model_exclude_unset=True,
     summary="获取 CAM 校验结果列表 + 审核状态",
 )
 async def get_task_result(task_id: str) -> dict[str, Any]:
@@ -200,7 +246,8 @@ async def get_task_result(task_id: str) -> dict[str, Any]:
 
 @router.post(
     "/tasks/{task_id}/review",
-    response_model=ReviewResponse,
+    response_model=TaskSuccess[ReviewResponse] | TaskError,
+    response_model_exclude_unset=True,
     summary="工程师审核单个特征的 CAM 校验结果",
     dependencies=[Depends(require_permission("cam_validation:review"))],
 )
@@ -235,7 +282,8 @@ async def review_feature(
 
 @router.post(
     "/tasks/{task_id}/confirm",
-    response_model=ConfirmTaskResponse,
+    response_model=TaskSuccess[ConfirmTaskResponse] | TaskError,
+    response_model_exclude_unset=True,
     summary="确认任务（REVIEWED → SUCCEEDED + 导出 cam_report + internal_report JSON）",
     dependencies=[Depends(require_permission("cam_validation:confirm"))],
 )

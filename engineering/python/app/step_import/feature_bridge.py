@@ -257,6 +257,7 @@ def run_step_to_nc_pipeline(
     return {
         "step_path": extracted.step_path,
         "overall_dimensions": dims,
+        "machining_target": pipeline_result.operation_plan.machining_target if pipeline_result.operation_plan else None,
         "hole_count": len(extracted.holes),
         "holes": extracted.holes,
         "gcode_lines": pipeline_result.gcode_result.total_lines,

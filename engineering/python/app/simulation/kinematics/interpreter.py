@@ -53,6 +53,8 @@ class MotionRecord:
     feed: float | None = None
     spindle_on: bool = False
     tool: int | None = None
+    spindle_rpm: float | None = None
+    spindle_stopped: bool = False
 
     @property
     def is_cutting(self) -> bool:
@@ -74,7 +76,9 @@ class ProgramTrace:
 class GCodeKinematicsInterpreter:
     """3 轴 G 代码运动学解释器（有状态实例，每次 run() 重置状态）。"""
 
-    def __init__(self) -> None:
+    def __init__(self, *, chord_error_mm: float | None = None, max_trace_points: int | None = None) -> None:
+        self.chord_error_mm = chord_error_mm
+        self.max_trace_points = max_trace_points
         self._reset()
 
     def _reset(self) -> None:
@@ -85,7 +89,8 @@ class GCodeKinematicsInterpreter:
         self._plane = "G17"
         self._feed: float | None = None
         self._spindle_on = False
-        self._spindle_speed = 0.0
+        self._spindle_speed = None
+        self._spindle_stopped = False
         self._tool: int | None = None
         self._pending_tool: int | None = None
         self._cycle: str | None = None  # "G81"/"G83"/"G73"/"G85"
@@ -95,12 +100,14 @@ class GCodeKinematicsInterpreter:
         self._cycle_return_initial = True  # G98
         self._initial_z: float = 0.0
         self.trace = ProgramTrace()
+        self._point_count = 0
 
     # ---------- 公共入口 ----------
 
-    def run(self, gcode_text: str) -> ProgramTrace:
+    def run(self, gcode_text: str, *, start: tuple[float, float, float] = (0.0, 0.0, 0.0)) -> ProgramTrace:
         """解释整个程序，返回运动序列。"""
         self._reset()
+        self._pos = start
         for line_no, raw_line in enumerate(gcode_text.splitlines(), start=1):
             self.trace.lines_processed = line_no
             self._process_line(line_no, raw_line)
@@ -155,8 +162,10 @@ class GCodeKinematicsInterpreter:
         for m_code in m_values:
             if m_code in (3, 4):
                 self._spindle_on = True
+                self._spindle_stopped = False
             elif m_code == 5:
                 self._spindle_on = False
+                self._spindle_stopped = True
             elif m_code == 6:
                 self._tool = self._pending_tool
                 self._pending_tool = None
@@ -200,6 +209,8 @@ class GCodeKinematicsInterpreter:
         elif g == 80:
             self._cycle = None
         elif g in (81, 83, 73, 85):
+            if self._cycle is None:
+                self._initial_z = self._pos[2]
             self._cycle = f"G{g:02d}"
             self._motion = f"G{g:02d}"
         elif g == 98:
@@ -223,7 +234,7 @@ class GCodeKinematicsInterpreter:
 
     def _emit_motion(self, line_no: int, upper: str, words: dict[str, float], g_codes: list[int]) -> None:
         has_axis_word = any(a in words for a in "XYZ")
-        if not has_axis_word:
+        if not has_axis_word and not (self._motion in ("G02", "G03") and ("I" in words or "J" in words)):
             return
         if self._motion in ("G02", "G03"):
             self._emit_arc(line_no, upper, words)
@@ -243,16 +254,8 @@ class GCodeKinematicsInterpreter:
         """固定循环展开：快速定位 → R 面 → 孔底进给 → 退回（G98 初始面 / G99 R 面）。"""
         assert self._cycle_z is not None
         words = {m[0]: float(m[1]) for m in _RE_WORD.findall(upper)}
-        x = (
-            self._to_abs("X", words.get("X", 0.0))
-            if self._absolute
-            else self._pos[0] + words.get("X", 0.0) * (25.4 if self._inch else 1.0)
-        )
-        y = (
-            self._to_abs("Y", words.get("Y", 0.0))
-            if self._absolute
-            else self._pos[1] + words.get("Y", 0.0) * (25.4 if self._inch else 1.0)
-        )
+        x = self._to_abs("X", words["X"]) if "X" in words else self._pos[0]
+        y = self._to_abs("Y", words["Y"]) if "Y" in words else self._pos[1]
         r_plane = self._cycle_r if self._cycle_r is not None else self._pos[2]
         z_depth = self._cycle_z
         retract_z = self._initial_z if self._cycle_return_initial else r_plane
@@ -270,24 +273,23 @@ class GCodeKinematicsInterpreter:
         # 4) 退回
         self._append_record(line_no, upper, "rapid", (x, y, retract_z), feed=None)
         self._pos = (x, y, retract_z)
-        self._initial_z = max(self._initial_z, retract_z)
 
     def _emit_arc(self, line_no: int, upper: str, words: dict[str, float]) -> None:
         """G2/G3 圆弧采样（G17 平面，I/J 圆心增量或 R 半径）。"""
         if self._plane != "G17":
             # 非 XY 平面圆弧退化为直线到端点（已在 _apply_modal_g 提示）
             target = (
-                self._to_abs("X", words.get("X", 0.0)),
-                self._to_abs("Y", words.get("Y", 0.0)),
-                self._to_abs("Z", words.get("Z", 0.0)),
+                self._to_abs("X", words["X"]) if "X" in words else self._pos[0],
+                self._to_abs("Y", words["Y"]) if "Y" in words else self._pos[1],
+                self._to_abs("Z", words["Z"]) if "Z" in words else self._pos[2],
             )
             self._append_record(line_no, upper, "linear", target, feed=self._feed)
             return
 
         sx, sy, sz = self._pos
-        ex = self._to_abs("X", words.get("X", 0.0))
-        ey = self._to_abs("Y", words.get("Y", 0.0))
-        ez = self._to_abs("Z", words.get("Z", 0.0))
+        ex = self._to_abs("X", words["X"]) if "X" in words else self._pos[0]
+        ey = self._to_abs("Y", words["Y"]) if "Y" in words else self._pos[1]
+        ez = self._to_abs("Z", words["Z"]) if "Z" in words else self._pos[2]
         cw = self._motion == "G02"
 
         if "I" in words or "J" in words:
@@ -306,7 +308,7 @@ class GCodeKinematicsInterpreter:
             # 圆心在弦的垂直平分线上；R 正取劣弧圆心，R 负取优弧圆心
             mid_x, mid_y = (sx + ex) / 2.0, (sy + ey) / 2.0
             d = math.sqrt(max(radius * radius - (chord / 2) ** 2, 0.0))
-            ux, uy = (ey - sy) / chord, -(ex - sx) / chord
+            ux, uy = -(ey - sy) / chord, (ex - sx) / chord
             sign = 1.0 if (words["R"] >= 0) != cw else -1.0
             cx, cy = mid_x + sign * d * ux, mid_y + sign * d * uy
         else:
@@ -325,7 +327,14 @@ class GCodeKinematicsInterpreter:
             while sweep <= 1e-9:
                 sweep += 2 * math.pi
 
-        steps = max(2, int(math.ceil(math.degrees(sweep) / _ARC_SAMPLE_DEG)))
+        step_angle = math.radians(_ARC_SAMPLE_DEG)
+        if self.chord_error_mm is not None:
+            if radius <= 0 or abs(math.hypot(ex - cx, ey - cy) - radius) > self.chord_error_mm:
+                raise ValueError(f"第 {line_no} 行圆弧半径不一致")
+            step_angle = min(step_angle, 2 * math.acos(max(0, 1 - self.chord_error_mm / radius)))
+        steps = max(2, math.ceil(sweep / step_angle))
+        if self.max_trace_points is not None and self._point_count + steps + 1 > self.max_trace_points:
+            raise ValueError("圆弧轨迹采样超限，请缩短程序或增大体素尺寸")
         points: list[tuple[float, float, float]] = []
         for i in range(steps + 1):
             t = i / steps
@@ -352,8 +361,12 @@ class GCodeKinematicsInterpreter:
             points=points if points is not None else [self._pos, target],
             feed=feed,
             spindle_on=self._spindle_on,
+            spindle_rpm=self._spindle_speed,
+            spindle_stopped=self._spindle_stopped,
             tool=self._tool,
         )
+        self._point_count += len(rec.points)
+        if self.max_trace_points is not None and self._point_count > self.max_trace_points:
+            raise ValueError("程序运动段过多，请缩短程序")
         self.trace.records.append(rec)
         self._pos = target
-        self._initial_z = max(self._initial_z, target[2])

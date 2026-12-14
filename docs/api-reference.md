@@ -283,9 +283,10 @@ Content-Type: application/json
 | `GET` | `/api/v1/auth/me` |  |
 | `POST` | `/api/v1/auth/refresh` |  |
 | `POST` | `/api/v1/auth/register` | 注册新用户。 |
+| `POST` | `/api/v1/cam-validation/solid-comparison` | STEP 实体与多个 NC 程序的只读对比，见[实体分析](api/solid-comparison.md) |
 | `GET` | `/api/v1/cam-validation/precision_info` | 查询当前精度档位信息、可用 CAM 后端与工业硬门槛（不创建任务）。 |
 | `GET` | `/api/v1/cam-validation/tasks` | 列出最近任务 |
-| `POST` | `/api/v1/cam-validation/tasks` | 创建 CAM 校验任务 |
+| `POST` | `/api/v1/cam-validation/tasks` | 创建 CAM 校验任务，见[目标几何与下发兼容性](api/cam-geometry.md) |
 | `DELETE` | `/api/v1/cam-validation/tasks/{task_id}` | 取消/删除任务 |
 | `GET` | `/api/v1/cam-validation/tasks/{task_id}` | 查询任务状态 |
 | `POST` | `/api/v1/cam-validation/tasks/{task_id}/confirm` | 确认任务（REVIEWED → SUCCEEDED + 导出 cam_report + internal_report JSON） |
@@ -430,6 +431,8 @@ Content-Type: application/json
 | `GET` | `/api/v1/flywheel/report/weekly` | 生成每周飞轮报告 |
 | `GET` | `/api/v1/flywheel/status` | 获取飞轮当前状态 |
 | `POST` | `/api/v1/flywheel/synthetic/generate` | 体素仿真+切削力模型参数扫描，批量生成"参数→仿真结果"样本对落库。 |
+| `POST` | `/api/v1/force-field/diagnose-runout` | 无编码器逐齿跳动过载诊断 |
+| `POST` | `/api/v1/force-field/transfer-frf` | 频响函数跨转速迁移诊断 |
 | `GET` | `/api/v1/gcode-generation/precision_info` | 查询当前精度档位信息、控制器类型与工业硬门槛（不创建任务）。 |
 | `GET` | `/api/v1/gcode-generation/tasks` | 列出最近任务 |
 | `POST` | `/api/v1/gcode-generation/tasks` | 创建 G 代码生成任务 |
@@ -951,6 +954,22 @@ Content-Type: application/json
 |------|------|------|
 | `GET` | `/knowledge-graph/nodes` | 列出/搜索节点。 |
 | `GET` | `/knowledge-graph/nodes/{node_id}` | 按 ID 取节点。 |
+
+### /knowledge-graph/ontology
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `GET` | `/knowledge-graph/ontology/registry` | 查询当前生效的制造本体词典 |
+| `GET` | `/knowledge-graph/ontology/proposals` | 查询本体扩展提案及状态 |
+| `POST` | `/knowledge-graph/ontology/proposals/scan` | 扫描未收录的候选项并生成待审提案 |
+| `POST` | `/knowledge-graph/ontology/proposals/{proposal_id}/approve` | 批准本体扩展提案 |
+| `POST` | `/knowledge-graph/ontology/proposals/{proposal_id}/reject` | 拒绝本体扩展提案 |
+
+### /knowledge-graph/standards
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `GET` | `/knowledge-graph/standards/audit` | 检查国家与行业标准的有效期及条款引用 |
 
 ### /knowledge-graph/process-chain
 

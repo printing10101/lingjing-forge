@@ -181,6 +181,7 @@ class InternalValidator:
         stock_width: float = 150.0,
         stock_height: float = 50.0,
         mode: str = "3axis",
+        stock_center: tuple[float, float] = (0.0, 0.0),
     ) -> tuple[CollisionReport, list[FeatureValidationResult]]:
         """执行内部预校验。
 
@@ -273,6 +274,8 @@ class InternalValidator:
                 length=stock_length,
                 width=stock_width,
                 height=stock_height,
+                x_offset=stock_center[0],
+                y_offset=stock_center[1],
             )
             detector = CollisionDetector(
                 stock=stock,

@@ -8,7 +8,8 @@
 
     1. ``source_gcode_file_path`` 与待发送程序是同一个文件（路径归一化
        后比对，Windows 下忽略大小写）；
-    2. 任务状态为 SUCCEEDED（工程师已完成审核确认）；
+    2. 最新任务为 SUCCEEDED，旧审核不得覆盖新的失败或未完成任务；
+    现场发送另要求完整目标、已确认特征、有效刀具来源、目标设备及运动学配置快照一致；
     3. ``voxel_check_passed is True``（体素材料去除仿真通过；
        None = 闭环上线前的历史任务/未执行，按未通过处理）。
 
@@ -82,7 +83,7 @@ def get_dispatch_block_reason(
 
     Args:
         program_path: 待发送的本地 NC 程序路径。
-        machine_id: 目标机床标识，仅用于逃生阀放行时的审计留痕。
+        machine_id: 实际传输时必须提供目标机床标识；省略时仅检查程序记录。
 
     Returns:
         None 表示允许下发；否则返回拒绝原因文本（面向操作员，
@@ -121,16 +122,20 @@ def get_dispatch_block_reason(
             f"（如确需传输外部/历史程序，可设置 {ALLOW_UNVALIDATED_ENV}=1 并自行承担校验责任）。"
         )
 
-    succeeded = [t for t in matches if t.status == CamValidationTaskStatus.SUCCEEDED.value]
-    if not succeeded:
-        statuses = ", ".join(sorted({t.status for t in matches}))
+    # 按创建时间选择，避免旧任务晚审核覆盖新任务的失败结果。旧记录仅有完成时间。
+    newest = max(t.started_at or t.completed_at for t in matches)
+    recent = [t for t in matches if (t.started_at or t.completed_at) == newest]
+    if len(recent) != 1:
+        return "校验记录时间冲突。建议操作：重新执行阶段 7 校验与审核。"
+    latest = recent[0]
+    if latest.approval_superseded:
+        return "该程序的旧审核已失效。建议操作：重新校验和审核后再下发。"
+    if latest.status != CamValidationTaskStatus.SUCCEEDED.value:
         return (
-            f"该 NC 程序的阶段 7 校验任务尚未完成（当前状态：{statuses}），"
-            "DNC 下发被仿真强制闭环拦截。请完成校验与工程师审核确认（SUCCEEDED）后再下发。"
+            f"该 NC 程序最新的阶段 7 校验尚未完成（当前状态：{latest.status}）。"
+            "建议操作：完成最新任务校验及工程师审核。"
         )
 
-    # 多条命中时取最近完成的一条（completed_at 最大）
-    latest = max(succeeded, key=lambda t: t.completed_at)
     if latest.voxel_check_passed is None:
         return (
             "该 NC 程序的校验任务产生于体素仿真闭环上线前（voxel_check_passed 未知），"
@@ -138,7 +143,7 @@ def get_dispatch_block_reason(
         )
     if latest.voxel_check_passed is False:
         return (
-            f"该 NC 程序的体素材料去除仿真未通过（检测到 {latest.voxel_collision_count} 处碰撞），"
+            f"该 NC 程序的体素材料去除仿真未通过（碰撞 {latest.voxel_collision_count} 处，几何状态 {latest.geometry_check.get('status')}），"
             "DNC 下发被仿真强制闭环拦截。请回阶段 6 修改刀轨/参数后重新生成并校验。"
         )
 
@@ -164,6 +169,25 @@ def get_dispatch_block_reason(
     actual_sha256 = hashlib.sha256(content).hexdigest()
     if actual_sha256 != latest.source_gcode_sha256:
         return "NC 程序内容已变更，与校验指纹不一致。建议操作：重新执行阶段 7 校验与审核后再下发。"
+
+    if machine_id is not None:
+        if not latest.target_machine_id or latest.target_machine_id != machine_id:
+            return "目标机床与审核记录不符或未绑定。建议操作：为该设备重新校验并审核。"
+        if not latest.machine_profile_id or latest.voxel_tool_source not in {"actual", "report"}:
+            return "缺少机床配置或刀具依据。建议操作：核对配置和实际刀具后重新校验。"
+        from app.config import config
+        from app.simulation.kinematics import load_profile
+
+        configured = config.cam_validation.kinematics_machine_id
+        if (not config.cam_validation.kinematics_enabled or configured != latest.machine_profile_id
+                or load_profile(configured).to_dict() != latest.machine_profile):
+            return "机床配置缺失或已变更。建议操作：核对运动学配置后重新校验。"
+        if latest.geometry_check.get("status") != "passed" or latest.geometry_check.get("scope") != "complete":
+            return "完整目标几何尚未通过校验。建议操作：补充完整设计目标并重新校验。"
+        if not latest.feature_validation_results or latest.failed_features or any(
+            f.review_status != "confirmed" or not f.overall_passed for f in latest.feature_validation_results
+        ):
+            return "存在未确认或未通过的特征。建议操作：修正程序并重新校验审核。"
 
     _audit_validated_dispatch(
         program_path=program_path,

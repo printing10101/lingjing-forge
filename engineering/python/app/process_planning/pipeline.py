@@ -26,6 +26,7 @@ import logging
 import time
 from typing import Any
 
+from app.machining_target import target_from_part
 from app.process_planning.hole_recognizer import HoleFeatureRecognizer
 from app.process_planning.tool_param_matcher import ToolParamMatcher, HoleProcessPlan
 from app.process_planning.operation_sequencer import OperationSequencer
@@ -249,7 +250,16 @@ class ProcessPlanningPipeline(_StagesMixin):
         # → 阶段 7 体素仿真），替代"仿真刀具直径只能用配置默认值"的旧口径
         operation_plan.tool_diameter_mm = self._consensus_tool_diameter(process_plans)
 
+        target_warnings = []
+        try:
+            target = target_from_part(part_description, stock_top_z)
+            if target:
+                operation_plan.machining_target = target.model_dump()
+        except ValueError:
+            target_warnings.append("图纸孔特征与毛坯坐标或尺寸不一致，未生成几何检查目标，请人工核对。")
+
         stage4 = PipelineStage(
+            warnings=target_warnings,
             name="工序规划",
             status="success",
             duration_ms=(time.time() - stage4_start) * 1000,

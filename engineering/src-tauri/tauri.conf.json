@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run runtime:stage && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -60,7 +60,9 @@
       "icons/icon.icns"
     ],
     "resources": {
-      "../python/desktop_runtime": "desktop_runtime"
+      "../python/desktop_runtime/runtime": "desktop_runtime/runtime",
+      "../python/desktop_runtime/runtime.json": "desktop_runtime/runtime.json",
+      "../python/desktop_staging/backend": "desktop_runtime/backend"
     },
     "category": "DeveloperTool",
     "copyright": "Copyright © 2026 灵境制造团队",

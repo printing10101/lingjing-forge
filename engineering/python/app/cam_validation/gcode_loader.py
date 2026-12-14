@@ -125,6 +125,7 @@ class GCodeLoadResult:
     exported_at: float = 0.0
     tool_diameter_mm: float | None = None
     tool_type: str = ""
+    machining_target: dict[str, Any] | None = None
     load_warnings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -146,6 +147,7 @@ class GCodeLoadResult:
             "source_operation_plan_path": self.source_operation_plan_path,
             "reviewer": self.reviewer,
             "exported_at": self.exported_at,
+            "machining_target": self.machining_target,
             "load_warnings": self.load_warnings,
         }
 
@@ -283,7 +285,7 @@ class GCodeLoader:
         if raw_diameter is not None:
             try:
                 parsed = float(raw_diameter)
-                if math.isfinite(parsed) and parsed > 0:
+                if not isinstance(raw_diameter, bool) and math.isfinite(parsed) and parsed > 0:
                     tool_diameter_mm = parsed
                 else:
                     load_warnings.append(f"阶段 6 report.json tool_diameter_mm 非法（{raw_diameter}），已忽略")
@@ -311,6 +313,7 @@ class GCodeLoader:
             exported_at=float(report_data.get("exported_at", 0.0)),
             tool_diameter_mm=tool_diameter_mm,
             tool_type=str(report_data.get("tool_type", "")),
+            machining_target=report_data.get("machining_target"),
             load_warnings=load_warnings,
         )
 
