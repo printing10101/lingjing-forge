@@ -49,7 +49,24 @@ jobs:
         with:
           submodules: recursive
 
+      - name: 准备带头文件的 Python（仅 Windows，用于预编译轮子）
+        # 根因（CI run 39783411511 · 2026-10-22）：chroma-hnswlib 0.7.6 在 PyPI
+        # 仅发布 sdist，macOS/Linux 有预编译轮、**Windows 没有**；而 uv 的
+        # python-build-standalone install_only 变体不带 C 头文件（Python.h），
+        # 直接源码编译报 "fatal error C1083: Cannot open include file: 'Python.h'"。
+        # 方案：用 runner 自带 3.12（含头文件 + MSVC 构建工具）编出
+        # cp312-win_amd64 轮，再经 --find-links 喂给运行时安装（同为 3.12，ABI 兼容）。
+        if: runner.os == 'Windows'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 安装 uv（Windows 使用 wheel，避免依赖 Git Bash 的 unzip）
+        if: runner.os == 'Windows'
+        run: python -m pip install uv==0.13.15
+
       - name: 安装 uv
+        if: runner.os != 'Windows'
         run: curl -LsSf https://astral.sh/uv/install.sh | sh
         shell: bash
 
@@ -97,18 +114,6 @@ jobs:
       - name: 安装前端依赖
         working-directory: engineering
         run: pnpm install --frozen-lockfile
-
-      - name: 准备带头文件的 Python（仅 Windows，用于预编译轮子）
-        # 根因（CI run 39783411511 · 2026-10-22）：chroma-hnswlib 0.7.6 在 PyPI
-        # 仅发布 sdist，macOS/Linux 有预编译轮、**Windows 没有**；而 uv 的
-        # python-build-standalone install_only 变体不带 C 头文件（Python.h），
-        # 直接源码编译报 "fatal error C1083: Cannot open include file: 'Python.h'"。
-        # 方案：用 runner 自带 3.12（含头文件 + MSVC 构建工具）编出
-        # cp312-win_amd64 轮，再经 --find-links 喂给运行时安装（同为 3.12，ABI 兼容）。
-        if: runner.os == 'Windows'
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
 
       - name: 预编译 chroma-hnswlib Windows 轮子
         if: runner.os == 'Windows'
