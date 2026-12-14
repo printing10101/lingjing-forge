@@ -26,7 +26,11 @@ def validate_normalization(spec: dict[str, Any], geometry_dim: int) -> None:
                 array = np.asarray(values.get(field), dtype=np.float64)
             except (TypeError, ValueError) as exc:
                 raise ValueError(f"{group}.{field}须为数值列表") from exc
-            if array.shape != (dimension,) or not np.isfinite(array).all() or np.any(np.abs(array) > np.finfo(np.float32).max):
+            if (
+                array.shape != (dimension,)
+                or not np.isfinite(array).all()
+                or np.any(np.abs(array) > np.finfo(np.float32).max)
+            ):
                 raise ValueError(f"{group}.{field}须含{dimension}个有限浮点数")
             if field == "scale" and (np.any(array <= 0) or np.any(array < np.finfo(np.float32).tiny)):
                 raise ValueError("标准化尺度须为可表示的正浮点数")
@@ -39,15 +43,24 @@ def fit_fusion_normalization(geometry: np.ndarray, dynamics: np.ndarray) -> dict
         raise ValueError("拟合需要同批次/历史长度的geometry[N,T,D]和dynamics[N,T,6]")
     if min(geo.shape[:2]) <= 0 or not np.isfinite(geo).all() or not np.isfinite(dyn).all():
         raise ValueError("标准化训练输入不能为空或含非有限值")
-    spec: dict[str, Any] = {"schema_version": 1, "method": "train_zscore",
-        "fit_scope": "train_history_inputs_only", "constant_scale": 1.0, "dynamics_order": list(DYNAMICS_ORDER),
-        "train_windows": int(geo.shape[0]), "train_history_points": int(geo.shape[0] * geo.shape[1]),
-        "fit_inputs_sha256": hashlib.sha256(geo.tobytes() + dyn.tobytes()).hexdigest()}
+    spec: dict[str, Any] = {
+        "schema_version": 1,
+        "method": "train_zscore",
+        "fit_scope": "train_history_inputs_only",
+        "constant_scale": 1.0,
+        "dynamics_order": list(DYNAMICS_ORDER),
+        "train_windows": int(geo.shape[0]),
+        "train_history_points": int(geo.shape[0] * geo.shape[1]),
+        "fit_inputs_sha256": hashlib.sha256(geo.tobytes() + dyn.tobytes()).hexdigest(),
+    }
     for name, array in (("geometry", geo), ("dynamics", dyn)):
         mean, std = array.mean(axis=(0, 1)), array.std(axis=(0, 1))
         constant = std < 1e-8
-        spec[name] = {"mean": mean.tolist(), "scale": np.where(constant, 1.0, std).tolist(),
-                      "constant_features": np.flatnonzero(constant).tolist()}
+        spec[name] = {
+            "mean": mean.tolist(),
+            "scale": np.where(constant, 1.0, std).tolist(),
+            "constant_features": np.flatnonzero(constant).tolist(),
+        }
     validate_normalization(spec, geo.shape[-1])
     return spec
 
@@ -61,6 +74,7 @@ except ImportError:
 
 
 if nn is not None:
+
     class FusionInputNormalizer(nn.Module):
         """持久buffer与元数据双重记录，删除/篡改契约不能静默退回原量纲。"""
 
@@ -80,9 +94,15 @@ if nn is not None:
                 raise ValueError("标准化结果包含非有限值")
             return geo, dyn
 
-        def _load_from_state_dict(self, state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs):
+        def _load_from_state_dict(
+            self, state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs
+        ):
             for name, buffer in self.named_buffers():
                 supplied = state_dict.get(prefix + name)
-                if supplied is not None and (supplied.shape != buffer.shape or not torch.equal(supplied.cpu(), buffer.cpu())):
+                if supplied is not None and (
+                    supplied.shape != buffer.shape or not torch.equal(supplied.cpu(), buffer.cpu())
+                ):
                     error_msgs.append(f"{prefix}{name}与model_config标准化契约不一致")
-            super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs)
+            super()._load_from_state_dict(
+                state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs
+            )

@@ -20,18 +20,26 @@ def calibrated_mesh(task) -> bool:
         return False
 
     upstream = get_task_store().get(task.source_reconstruction_task_id)
-    return bool(upstream and upstream.status == "succeeded" and upstream.calibrated
-                and Path(upstream.output_mesh_path).resolve() == Path(task.input_mesh_path).resolve())
+    return bool(
+        upstream
+        and upstream.status == "succeeded"
+        and upstream.calibrated
+        and Path(upstream.output_mesh_path).resolve() == Path(task.input_mesh_path).resolve()
+    )
 
 
 def list_geometry_sources():
     """只列出完成审核且含有效特征的任务，不扫描用户文件系统。"""
     return [
-        {"task_id": task.task_id, "name": Path(task.input_mesh_path).name,
-         "updated_at": task.updated_at, "calibrated": calibrated_mesh(task)}
+        {
+            "task_id": task.task_id,
+            "name": Path(task.input_mesh_path).name,
+            "updated_at": task.updated_at,
+            "calibrated": calibrated_mesh(task),
+        }
         for task in get_feature_store().list_all(limit=100)
-        if task.status in ("reviewed", "succeeded") and any(
-            f.review_status in ("confirmed", "edited") for f in task.features)
+        if task.status in ("reviewed", "succeeded")
+        and any(f.review_status in ("confirmed", "edited") for f in task.features)
     ]
 
 
@@ -74,21 +82,29 @@ def prepare_geometry(task_id: str, millimeters_per_unit: float | None = None, ex
         params = feature.effective_params()
         for key, exponent in (("area_mm2", 2), ("radius_mm", 1)):
             if key in params:
-                params[key] = float(params[key]) * scale ** exponent
+                params[key] = float(params[key]) * scale**exponent
                 if not np.isfinite(params[key]) or params[key] < 0:
                     raise InvalidStateError("特征尺寸无效，请重新审核。")
         feature.params = params
         feature.edited_params = params if feature.review_status == "edited" else {}
     result = GeometryFeaturesDeriver.from_feature_extraction(features, vertices, filter_reviewed=True)
     geometry = result.to_dict()["geometry"]
-    values = geometry["bbox_dimensions"] + geometry["feature_vector"] + [geometry["symmetry_score"], geometry["complexity_score"]]
+    values = (
+        geometry["bbox_dimensions"]
+        + geometry["feature_vector"]
+        + [geometry["symmetry_score"], geometry["complexity_score"]]
+    )
     if not result.is_complete or not np.isfinite(values).all():
         raise InvalidStateError("几何特征不完整，请重新检查特征审核结果。")
     return {
         "geometry": geometry,
-        "source": {"task_id": task.task_id, "name": Path(task.input_mesh_path).name,
-                   "updated_at": task.updated_at, "feature_count": len(features),
-                   "scale_source": "upstream_calibration" if calibrated else "user_supplied",
-                   "millimeters_per_unit": scale},
+        "source": {
+            "task_id": task.task_id,
+            "name": Path(task.input_mesh_path).name,
+            "updated_at": task.updated_at,
+            "feature_count": len(features),
+            "scale_source": "upstream_calibration" if calibrated else "user_supplied",
+            "millimeters_per_unit": scale,
+        },
         "notes": result.derivation_notes,
     }

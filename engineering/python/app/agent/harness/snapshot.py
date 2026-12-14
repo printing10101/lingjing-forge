@@ -66,8 +66,7 @@ class HarnessSnapshot:
             raise ValueError("harness_id 不能为空")
         if not self.mechanism or not self.mechanism.strip():
             raise ValueError(
-                f"harness {self.harness_id!r} 缺少 mechanism："
-                "必须写明预期改善的失败类型与作用机制，否则不予登记"
+                f"harness {self.harness_id!r} 缺少 mechanism：必须写明预期改善的失败类型与作用机制，否则不予登记"
             )
         if not self.created_at:
             object.__setattr__(self, "created_at", _now_iso())
@@ -154,10 +153,7 @@ class HarnessRegistry:
             data = self._load()
             old = data["items"].get(snapshot.harness_id)
             if old and old.get("mechanism") != snapshot.mechanism:
-                raise ValueError(
-                    f"harness_id {snapshot.harness_id!r} 已存在且 mechanism 不同；"
-                    "换 ID 而不是改语义"
-                )
+                raise ValueError(f"harness_id {snapshot.harness_id!r} 已存在且 mechanism 不同；换 ID 而不是改语义")
             data["items"][snapshot.harness_id] = snapshot.to_dict()
             self._save(data)
         return snapshot

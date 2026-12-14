@@ -99,9 +99,15 @@ class WorldModelPredictRequest(BaseModel):
         ),
     )
     feature_task_id: str | None = Field(None, description="已审核的零件特征任务ID，由服务端重新读取几何")
-    feature_task_updated_at: float | None = Field(None, allow_inf_nan=False, description="界面读取的任务修订时间，防止使用过期几何摘要")
-    millimeters_per_unit: float | None = Field(None, gt=0, allow_inf_nan=False, description="未标定网格每单位对应的毫米数")
-    fusion_history: dict[str, Any] | None = Field(None, description="来源声明、等间隔时间及逐时刻状态/动作；仅用于零件任务融合预测")
+    feature_task_updated_at: float | None = Field(
+        None, allow_inf_nan=False, description="界面读取的任务修订时间，防止使用过期几何摘要"
+    )
+    millimeters_per_unit: float | None = Field(
+        None, gt=0, allow_inf_nan=False, description="未标定网格每单位对应的毫米数"
+    )
+    fusion_history: dict[str, Any] | None = Field(
+        None, description="来源声明、等间隔时间及逐时刻状态/动作；仅用于零件任务融合预测"
+    )
 
 
 # 辅助函数
@@ -152,6 +158,7 @@ def _handle_service_exception(e: Exception, *, action: str):
 
 
 # 端点 1: GET /versions —— 列出世界模型版本
+
 
 @router.get("/input-requirements", dependencies=[Depends(require_permission("world_model:write"))])
 async def input_requirements(model_uri: str = Query(..., min_length=1, max_length=256)):

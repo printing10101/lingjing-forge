@@ -1,4 +1,5 @@
 """Task responses must never lose a success payload by matching an error schema."""
+
 from typing import TypeVar, Generic, Literal
 
 from pydantic import Field

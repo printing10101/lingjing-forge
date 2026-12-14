@@ -58,6 +58,7 @@ def _get_opcua_client_cls() -> Any:
         OPCUA_AVAILABLE = False
         raise RuntimeError("OPC UA 依赖未安装，请运行: pip install asyncua") from exc
 
+
 logger = logging.getLogger(__name__)
 
 # OPC UA 客户端的统一超时（秒）。用于 client.timeout 与 connect() wait_for 两个位置，
@@ -143,7 +144,9 @@ class OPCUAClient:
             )
         if security_policy is not None:
             if not client_cert_path or not client_key_path:
-                raise ValueError("启用 OPC UA 安全策略时必须同时提供 client_cert_path 与 client_key_path（fail-closed）")
+                raise ValueError(
+                    "启用 OPC UA 安全策略时必须同时提供 client_cert_path 与 client_key_path（fail-closed）"
+                )
             if not Path(client_cert_path).is_file():
                 raise FileNotFoundError(f"OPC UA 客户端证书不存在: {client_cert_path}")
             if not Path(client_key_path).is_file():

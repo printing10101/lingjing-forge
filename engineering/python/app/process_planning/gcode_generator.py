@@ -348,9 +348,7 @@ class GCodeGenerator(_FeatureCodeMixin, _HoleDrillingMixin, _PreviewMixin):
             tool_diameter = cut_params.get("tool_diameter")
             if tool_diameter is None:
                 tool_diameter = 10.0
-                warnings.append(
-                    f"{op.name}: 工序未指定刀具直径，按 Ø{tool_diameter:g} 假定（外部工序计划兼容口径）"
-                )
+                warnings.append(f"{op.name}: 工序未指定刀具直径，按 Ø{tool_diameter:g} 假定（外部工序计划兼容口径）")
             radius_comp = cut_params.get("radius_comp", "G41")
 
             feature_lines = self._generate_feature_code(

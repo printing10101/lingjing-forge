@@ -688,23 +688,15 @@ class AgentOrchestrator:
         if not isinstance(gcode, str) or not gcode.strip():
             return
         # 若只有注释行（如 EMPTY_PROGRAM 回归用例），保留原文本以免干扰空程序判别
-        has_code_line = any(
-            ln.strip() and not ln.strip().startswith(("(", ";", "%")) for ln in gcode.splitlines()
-        )
+        has_code_line = any(ln.strip() and not ln.strip().startswith(("(", ";", "%")) for ln in gcode.splitlines())
         if not has_code_line:
             return
         from app.core.provenance import inject_provenance_header
 
         pipeline_input = context.get("input") if isinstance(context.get("input"), dict) else {}
-        controller = str(
-            gen_output.get("controller_type")
-            or pipeline_input.get("controller_type")
-            or "fanuc_0i"
-        )
+        controller = str(gen_output.get("controller_type") or pipeline_input.get("controller_type") or "fanuc_0i")
         material = str(pipeline_input.get("material_name") or pipeline_input.get("material") or "")
-        gen_output["gcode"] = inject_provenance_header(
-            gcode, provenance_id, controller, material=material
-        )
+        gen_output["gcode"] = inject_provenance_header(gcode, provenance_id, controller, material=material)
 
     def _record_provenance(
         self,
@@ -773,7 +765,9 @@ class AgentOrchestrator:
             summary = "; ".join(messages) or f"校验拦截: {codes or ['VALIDATION_FAILED']}"
 
             pipeline_input = context.get("input") if isinstance(context.get("input"), dict) else {}
-            param_out = context.get("parameter_recommend") if isinstance(context.get("parameter_recommend"), dict) else {}
+            param_out = (
+                context.get("parameter_recommend") if isinstance(context.get("parameter_recommend"), dict) else {}
+            )
             raw_params = param_out.get("parameters") if isinstance(param_out.get("parameters"), dict) else {}
             mapped_params = {
                 "spindle_speed_rpm": raw_params.get("spindle_rpm", raw_params.get("spindle_speed_rpm")),
@@ -791,9 +785,7 @@ class AgentOrchestrator:
                 error_codes=codes or ["VALIDATION_FAILED"],
                 evidence_summary=summary,
                 material_family=str(pipeline_input.get("material_name") or pipeline_input.get("material") or ""),
-                controller_type=str(
-                    param_out.get("controller_type") or pipeline_input.get("controller_type") or ""
-                ),
+                controller_type=str(param_out.get("controller_type") or pipeline_input.get("controller_type") or ""),
                 params=clean_params,
                 created_at=time.time(),
             )
@@ -1312,8 +1304,12 @@ class AgentOrchestrator:
         length, width = max_x - min_x, max_y - min_y
         if length <= 0 or width <= 0:
             return {}
-        return {"length": round(length, 3), "width": round(width, 3),
-                "min_x": round(min_x, 3), "min_y": round(min_y, 3)}
+        return {
+            "length": round(length, 3),
+            "width": round(width, 3),
+            "min_x": round(min_x, 3),
+            "min_y": round(min_y, 3),
+        }
 
     async def _step_gcode_generate(self, input_data: Any, context: dict[str, Any]) -> dict[str, Any]:
         """Generate G-code from process plan and parameters."""

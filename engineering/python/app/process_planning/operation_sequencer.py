@@ -440,7 +440,11 @@ class OperationSequencer:
         dims = fe.dimensions or {}
         contour = dims.get("contour")
         # 优先按真实闭合多边形内缩测试（仅针对内腔/槽，外轮廓不需要内切限制）
-        if isinstance(contour, list) and len(contour) >= 3 and ("槽" in fe.type or "腔" in fe.type or "pocket" in fe.type.lower()):
+        if (
+            isinstance(contour, list)
+            and len(contour) >= 3
+            and ("槽" in fe.type or "腔" in fe.type or "pocket" in fe.type.lower())
+        ):
             try:
                 from shapely.geometry import Polygon
 
@@ -460,7 +464,9 @@ class OperationSequencer:
             width_val = float(dims.get("width") or 0.0)
             length_val = float(dims.get("length") or 0.0)
             span = min(v for v in (width_val, length_val) if v > 0) if (width_val > 0 or length_val > 0) else 0.0
-            if 0 < span < DEFAULT_MILL_DIAMETER_MM and ("槽" in fe.type or "腔" in fe.type or "pocket" in fe.type.lower()):
+            if 0 < span < DEFAULT_MILL_DIAMETER_MM and (
+                "槽" in fe.type or "腔" in fe.type or "pocket" in fe.type.lower()
+            ):
                 for dia in _STANDARD_MILL_DIAMETERS_MM:
                     if dia <= span * 0.95:
                         return dia
@@ -504,9 +510,13 @@ class OperationSequencer:
             return round(min(hole_diameter, 6.0), 2), True, ""
 
         if hole_diameter > MAX_DRILL_DIAMETER_MM:
-            return None, False, (
-                f"孔径 Ø{hole_diameter:.1f} 超过一次钻削上限 Ø{MAX_DRILL_DIAMETER_MM:.1f}"
-                "（规范做法为分级扩孔后镗孔/螺旋铣，当前未实现）"
+            return (
+                None,
+                False,
+                (
+                    f"孔径 Ø{hole_diameter:.1f} 超过一次钻削上限 Ø{MAX_DRILL_DIAMETER_MM:.1f}"
+                    "（规范做法为分级扩孔后镗孔/螺旋铣，当前未实现）"
+                ),
             )
         return round(hole_diameter, 2), True, ""
 

@@ -175,23 +175,28 @@ def compare_programs(
     def add(name: str, ok: bool, detail: str = "", *, warn_only: bool = False) -> None:
         checks.append(MigrationCheck(name, "ok" if ok else ("warn" if warn_only else "fail"), detail))
 
-    add("total_segments", len(src) == len(tgt),
-        f"source={len(src)} target={len(tgt)}（含快速定位拓扑，差异仅供参考）", warn_only=True)
+    add(
+        "total_segments",
+        len(src) == len(tgt),
+        f"source={len(src)} target={len(tgt)}（含快速定位拓扑，差异仅供参考）",
+        warn_only=True,
+    )
 
     src_cut = [seg for seg in src if seg.type in ("linear", "arc")]
     tgt_cut = [seg for seg in tgt if seg.type in ("linear", "arc")]
-    add("cutting_segment_count", len(src_cut) == len(tgt_cut),
-        f"source={len(src_cut)} target={len(tgt_cut)}")
+    add("cutting_segment_count", len(src_cut) == len(tgt_cut), f"source={len(src_cut)} target={len(tgt_cut)}")
 
     if len(src_cut) == len(tgt_cut):
         type_mismatch = [index for index, (a, b) in enumerate(zip(src_cut, tgt_cut)) if a.type != b.type]
-        add("cutting_motion_sequence", not type_mismatch,
-            f"不一致段索引前5: {type_mismatch[:5]}" if type_mismatch else "")
+        add(
+            "cutting_motion_sequence",
+            not type_mismatch,
+            f"不一致段索引前5: {type_mismatch[:5]}" if type_mismatch else "",
+        )
 
         deviations = [_distance(a.end_point, b.end_point) for a, b in zip(src_cut, tgt_cut)]
         worst = max(deviations) if deviations else 0.0
-        add("cutting_endpoint_deviation", worst <= tol_mm,
-            f"最大偏差 {worst:.6f} mm（容差 {tol_mm} mm）")
+        add("cutting_endpoint_deviation", worst <= tol_mm, f"最大偏差 {worst:.6f} mm（容差 {tol_mm} mm）")
 
         arc_pairs = [(a, b) for a, b in zip(src_cut, tgt_cut) if a.type == "arc" and a.arc_radius and b.arc_radius]
         arc_worst = max((abs((a.arc_radius or 0) - (b.arc_radius or 0)) for a, b in arc_pairs), default=0.0)
@@ -254,12 +259,15 @@ def compare_programs(
     )
 
     src_codes, tgt_codes = _code_set(source_text), _code_set(target_text)
-    dialect = {"only_in_source": sorted(src_codes - tgt_codes),
-               "only_in_target": sorted(tgt_codes - src_codes)}
+    dialect = {"only_in_source": sorted(src_codes - tgt_codes), "only_in_target": sorted(tgt_codes - src_codes)}
     if dialect["only_in_source"] or dialect["only_in_target"]:
-        checks.append(MigrationCheck("dialect_codes", "warn",
-                                     f"仅源: {dialect['only_in_source'][:8]}；"
-                                     f"仅目标: {dialect['only_in_target'][:8]}"))
+        checks.append(
+            MigrationCheck(
+                "dialect_codes",
+                "warn",
+                f"仅源: {dialect['only_in_source'][:8]}；仅目标: {dialect['only_in_target'][:8]}",
+            )
+        )
 
     passed = all(check.status != "fail" for check in checks)
     return {
@@ -278,14 +286,23 @@ def compare_programs(
 
 def render_checklist(report: dict[str, Any], *, source: str, target: str) -> str:
     """Markdown 清单（供工程师签字前复核）。"""
-    lines = [f"# 工艺迁移验证清单：{source} → {target}", "",
-             f"结论：{'PASS' if report['passed'] else 'FAIL'}（容差 {report['tol_mm']} mm）", "",
-             "| 检查项 | 状态 | 说明 |", "|---|---|---|"]
+    lines = [
+        f"# 工艺迁移验证清单：{source} → {target}",
+        "",
+        f"结论：{'PASS' if report['passed'] else 'FAIL'}（容差 {report['tol_mm']} mm）",
+        "",
+        "| 检查项 | 状态 | 说明 |",
+        "|---|---|---|",
+    ]
     for check in report["checks"]:
         lines.append(f"| {check['name']} | {check['status']} | {check['detail']} |")
     dialect = report["dialect_differences"]
-    lines += ["", "## 方言差异（需人工确认）",
-              f"- 仅源程序：{', '.join(dialect['only_in_source']) or '无'}",
-              f"- 仅目标程序：{', '.join(dialect['only_in_target']) or '无'}",
-              "", "> 本方仅验证后处理输出语义，不替代空运行与首件试切。"]
+    lines += [
+        "",
+        "## 方言差异（需人工确认）",
+        f"- 仅源程序：{', '.join(dialect['only_in_source']) or '无'}",
+        f"- 仅目标程序：{', '.join(dialect['only_in_target']) or '无'}",
+        "",
+        "> 本方仅验证后处理输出语义，不替代空运行与首件试切。",
+    ]
     return "\n".join(lines) + "\n"

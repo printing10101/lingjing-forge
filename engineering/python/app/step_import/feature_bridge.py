@@ -63,9 +63,7 @@ def extract_step_features(
     if not solids:
         raise ValueError(f"STEP 文件中未找到任何三维实体: {path.name}")
     if len(solids) > 1:
-        raise ValueError(
-            f"STEP 文件包含 {len(solids)} 个实体（装配体），请先拆分为单实体零件后再生成工艺: {path.name}"
-        )
+        raise ValueError(f"STEP 文件包含 {len(solids)} 个实体（装配体），请先拆分为单实体零件后再生成工艺: {path.name}")
 
     solid = solids[0]
     bb = solid.BoundingBox()
@@ -128,7 +126,11 @@ def extract_step_features(
     for idx, (_, b) in enumerate(sorted(hole_buckets.items(), key=lambda item: (item[0][0], item[0][1])), start=1):
         z_low = b["z_low"]
         is_through = z_low <= float(bb.zmin) + 0.1
-        depth = (height + float(face_allowance_mm or 0.0)) if is_through else max(float(bb.zmax) - z_low + float(face_allowance_mm or 0.0), 0.1)
+        depth = (
+            (height + float(face_allowance_mm or 0.0))
+            if is_through
+            else max(float(bb.zmax) - z_low + float(face_allowance_mm or 0.0), 0.1)
+        )
         holes.append(
             {
                 "id": f"HOLE_{idx:03d}",

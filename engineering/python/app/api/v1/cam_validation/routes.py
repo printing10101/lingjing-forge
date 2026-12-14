@@ -128,7 +128,7 @@ async def solid_comparison(
     content = await validate_upload(
         file, max_size=24 * 1024 * 1024, allowed_extensions={".step", ".stp"}, allowed_mimes={"application/step"}
     )
-    return await asyncio.to_thread(_compare_solid,content,options)
+    return await asyncio.to_thread(_compare_solid, content, options)
 
 
 @router.get("/precision_info")

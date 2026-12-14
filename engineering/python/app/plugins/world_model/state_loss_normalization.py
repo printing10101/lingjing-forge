@@ -7,8 +7,16 @@ from typing import Any
 
 import numpy as np
 
-STATE_ORDER = ["chatter_probability", "tool_wear", "surface_roughness", "vibration_rms",
-               "temperature_over_100c", "cutting_force_norm", "mrr_norm", "confidence"]
+STATE_ORDER = [
+    "chatter_probability",
+    "tool_wear",
+    "surface_roughness",
+    "vibration_rms",
+    "temperature_over_100c",
+    "cutting_force_norm",
+    "mrr_norm",
+    "confidence",
+]
 
 
 def validate_state_scale(spec: dict[str, Any], state_dim: int = 8) -> None:
@@ -22,7 +30,12 @@ def validate_state_scale(spec: dict[str, Any], state_dim: int = 8) -> None:
         scale = np.asarray(spec.get("scale"), dtype=np.float64)
     except (TypeError, ValueError) as exc:
         raise ValueError("状态尺度须为八个正有限数") from exc
-    if scale.shape != (8,) or not np.isfinite(scale).all() or np.any(scale < np.finfo(np.float32).tiny) or np.any(scale > np.finfo(np.float32).max):
+    if (
+        scale.shape != (8,)
+        or not np.isfinite(scale).all()
+        or np.any(scale < np.finfo(np.float32).tiny)
+        or np.any(scale > np.finfo(np.float32).max)
+    ):
         raise ValueError("状态尺度须为八个可表示的正有限float32数")
 
 
@@ -35,12 +48,19 @@ def fit_state_scale(target: np.ndarray, initial_state: np.ndarray) -> dict[str, 
         raise ValueError("状态尺度训练数据不能为空或包含非有限数")
     rms = np.sqrt(np.square(target - initial[:, None]).mean(axis=(0, 1)))
     constant = rms < 1e-8
-    spec = {"schema_version": 1, "method": "train_persistence_rmse",
-            "fit_scope": "train_targets_and_last_state_only", "state_order": list(STATE_ORDER),
-            "constant_scale": 1.0, "zero_change_threshold": 1e-8,
-            "constant_channels": np.flatnonzero(constant).tolist(), "scale": np.where(constant, 1.0, rms).tolist(),
-            "train_windows": int(target.shape[0]), "horizon": int(target.shape[1]),
-            "fit_inputs_sha256": hashlib.sha256(target.tobytes() + initial.tobytes()).hexdigest()}
+    spec = {
+        "schema_version": 1,
+        "method": "train_persistence_rmse",
+        "fit_scope": "train_targets_and_last_state_only",
+        "state_order": list(STATE_ORDER),
+        "constant_scale": 1.0,
+        "zero_change_threshold": 1e-8,
+        "constant_channels": np.flatnonzero(constant).tolist(),
+        "scale": np.where(constant, 1.0, rms).tolist(),
+        "train_windows": int(target.shape[0]),
+        "horizon": int(target.shape[1]),
+        "fit_inputs_sha256": hashlib.sha256(target.tobytes() + initial.tobytes()).hexdigest(),
+    }
     validate_state_scale(spec)
     return spec
 
@@ -54,6 +74,7 @@ except ImportError:
 
 
 if nn is not None:
+
     class DeltaOutputScaler(nn.Module):
         """把增量头的相对数值转换成原单位增量，持久buffer须与元数据一致。"""
 
@@ -70,8 +91,14 @@ if nn is not None:
                 raise ValueError("增量输出包含非有限数")
             return result
 
-        def _load_from_state_dict(self, state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs):
+        def _load_from_state_dict(
+            self, state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs
+        ):
             supplied = state_dict.get(prefix + "scale")
-            if supplied is not None and (supplied.shape != self.scale.shape or not torch.equal(supplied.cpu(), self.scale.cpu())):
+            if supplied is not None and (
+                supplied.shape != self.scale.shape or not torch.equal(supplied.cpu(), self.scale.cpu())
+            ):
                 error_msgs.append(f"{prefix}scale与model_config增量尺度不一致")
-            super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs)
+            super()._load_from_state_dict(
+                state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs
+            )

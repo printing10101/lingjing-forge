@@ -139,15 +139,12 @@ class DataValidationError(Exception):
     """数据验证异常"""
 
 
-
 class DataLoadError(Exception):
     """数据加载异常"""
 
 
-
 class QueryError(Exception):
     """查询异常"""
-
 
 
 class ProcessPlanningDataManager:

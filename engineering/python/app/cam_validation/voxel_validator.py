@@ -609,8 +609,7 @@ class VoxelValidator:
             if undercut_features:
                 severity = "critical"
                 summary = "、".join(
-                    f"{item['feature_id']}(残留{item['residual_ratio'] * 100:.1f}%)"
-                    for item in undercut_features[:10]
+                    f"{item['feature_id']}(残留{item['residual_ratio'] * 100:.1f}%)" for item in undercut_features[:10]
                 )
                 warnings.append(
                     f"欠切/未切到位检测：{len(undercut_features)} 个期望特征未完整切除（{summary}），"
@@ -633,7 +632,9 @@ class VoxelValidator:
         warnings.extend(kinematics["kinematic_warnings"])
 
         report = VoxelValidationReport(
-            passed=not collision_positions and not empty_cut and not undercut_features
+            passed=not collision_positions
+            and not empty_cut
+            and not undercut_features
             and geometry["status"] not in ("failed", "unresolved", "unsupported"),
             geometry=geometry,
             engine="rust" if is_rust_available() else "python",
@@ -731,7 +732,9 @@ class VoxelValidator:
                 )
                 continue
 
-            sub_grid = voxel_grid[np.ix_(np.where(xy_mask.any(axis=1))[0], np.where(xy_mask.any(axis=0))[0], np.where(z_mask)[0])]
+            sub_grid = voxel_grid[
+                np.ix_(np.where(xy_mask.any(axis=1))[0], np.where(xy_mask.any(axis=0))[0], np.where(z_mask)[0])
+            ]
             sub_xy = xy_mask[np.ix_(np.where(xy_mask.any(axis=1))[0], np.where(xy_mask.any(axis=0))[0])]
             # 只统计落在圆内的体素
             expected_voxels = int(sub_xy.sum()) * int(z_mask.sum())

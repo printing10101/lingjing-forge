@@ -110,11 +110,13 @@ class WorldModelConfig:
         """参数校验."""
         if self.delta_output_normalization is not None:
             from app.plugins.world_model.state_loss_normalization import validate_state_scale
+
             if not self.use_fusion or not self.delta_prediction:
                 raise ValueError("增量尺度需要融合Δ预测模型")
             validate_state_scale(self.delta_output_normalization, self.state_dim)
         if self.input_normalization is not None:
             from app.plugins.world_model.input_normalization import validate_normalization
+
             if not self.use_fusion:
                 raise ValueError("融合输入标准化不能用于原始八字段模型")
             validate_normalization(self.input_normalization, self.feature_dim + 5)
@@ -158,9 +160,11 @@ class WorldModelConfig:
         }
         if self.input_normalization is not None:
             from copy import deepcopy
+
             result["input_normalization"] = deepcopy(self.input_normalization)
         if self.delta_output_normalization is not None:
             from copy import deepcopy
+
             result["delta_output_normalization"] = deepcopy(self.delta_output_normalization)
         return result
 
@@ -253,10 +257,12 @@ if HAS_TORCH:
             self.delta_output_scaler = None
             if config.delta_output_normalization is not None:
                 from app.plugins.world_model.state_loss_normalization import DeltaOutputScaler
+
                 self.delta_output_scaler = DeltaOutputScaler(config.delta_output_normalization)
             self.input_normalizer = None
             if config.input_normalization is not None:
                 from app.plugins.world_model.input_normalization import FusionInputNormalizer
+
                 self.input_normalizer = FusionInputNormalizer(config.input_normalization, config.feature_dim + 5)
 
             # 固定种子（学术可复现）

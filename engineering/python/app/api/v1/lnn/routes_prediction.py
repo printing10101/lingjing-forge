@@ -59,6 +59,7 @@ def _get_lnn_predictor_cls():
 
     return _Cls
 
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()

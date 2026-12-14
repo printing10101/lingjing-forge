@@ -57,16 +57,14 @@ PROPOSAL_KINDS: tuple[ProposalKind, ...] = ("entity_type", "relation_type", "pro
 
 #: 固定本体（与 app/models/knowledge_graph.py 的既有实体类型保持一致）。
 #: 只作为"已知基线"，本模块不修改它，扩展一律走提案。
-FIXED_ENTITY_TYPES: frozenset[str] = frozenset(
-    {"Material", "Tool", "Feature", "Process", "FailureMode", "Controller"}
-)
+FIXED_ENTITY_TYPES: frozenset[str] = frozenset({"Material", "Tool", "Feature", "Process", "FailureMode", "Controller"})
 FIXED_RELATION_TYPES: frozenset[str] = frozenset(
     {
-        "suitable_for",   # (Material, Process)
-        "uses_tool",      # (Process, Tool)
-        "has_feature",    # (Feature, Process)
-        "causes",         # (Process, FailureMode)
-        "mitigated_by",   # (FailureMode, Process)
+        "suitable_for",  # (Material, Process)
+        "uses_tool",  # (Process, Tool)
+        "has_feature",  # (Feature, Process)
+        "causes",  # (Process, FailureMode)
+        "mitigated_by",  # (FailureMode, Process)
     }
 )
 FIXED_PROPERTY_KEYS: frozenset[str] = frozenset(
@@ -389,9 +387,7 @@ class OntologyRegistry:
     def _load(self) -> None:
         assert self._db_path is not None
         with closing(sqlite3.connect(self._db_path)) as conn:
-            rows = conn.execute(
-                "SELECT payload FROM ontology_proposals ORDER BY rowid"
-            ).fetchall()
+            rows = conn.execute("SELECT payload FROM ontology_proposals ORDER BY rowid").fetchall()
         for (payload,) in rows:
             data = json.loads(payload)
             evidence = [Evidence(**e) for e in data.pop("evidence", [])]

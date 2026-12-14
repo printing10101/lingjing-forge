@@ -33,6 +33,7 @@ def _get_ezdxf():
 
     return ezdxf
 
+
 logger = logging.getLogger(__name__)
 
 DXF_VERSION_MAP: dict[str, str] = {

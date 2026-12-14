@@ -179,13 +179,18 @@ def get_dispatch_block_reason(
         from app.simulation.kinematics import load_profile
 
         configured = config.cam_validation.kinematics_machine_id
-        if (not config.cam_validation.kinematics_enabled or configured != latest.machine_profile_id
-                or load_profile(configured).to_dict() != latest.machine_profile):
+        if (
+            not config.cam_validation.kinematics_enabled
+            or configured != latest.machine_profile_id
+            or load_profile(configured).to_dict() != latest.machine_profile
+        ):
             return "机床配置缺失或已变更。建议操作：核对运动学配置后重新校验。"
         if latest.geometry_check.get("status") != "passed" or latest.geometry_check.get("scope") != "complete":
             return "完整目标几何尚未通过校验。建议操作：补充完整设计目标并重新校验。"
-        if not latest.feature_validation_results or latest.failed_features or any(
-            f.review_status != "confirmed" or not f.overall_passed for f in latest.feature_validation_results
+        if (
+            not latest.feature_validation_results
+            or latest.failed_features
+            or any(f.review_status != "confirmed" or not f.overall_passed for f in latest.feature_validation_results)
         ):
             return "存在未确认或未通过的特征。建议操作：修正程序并重新校验审核。"
 

@@ -27,7 +27,6 @@ class GoalAlignmentError(Exception):
     """Raised when a task fails goal alignment checks"""
 
 
-
 class GoalAlignmentChecker:
     """Validates and maintains goal alignment for all tasks"""
 

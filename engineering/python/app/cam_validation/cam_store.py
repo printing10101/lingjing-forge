@@ -457,9 +457,11 @@ class CamTaskStore(InMemoryTaskStore):
             if task.source_gcode_file_path:
                 path = os.path.normcase(os.path.abspath(task.source_gcode_file_path))
                 for other in self._tasks.values():
-                    if (other.source_gcode_file_path
+                    if (
+                        other.source_gcode_file_path
                         and os.path.normcase(os.path.abspath(other.source_gcode_file_path)) == path
-                        and (other.started_at or other.completed_at) <= (task.started_at or task.completed_at)):
+                        and (other.started_at or other.completed_at) <= (task.started_at or task.completed_at)
+                    ):
                         other.approval_superseded = True
             del self._tasks[task_id]
 

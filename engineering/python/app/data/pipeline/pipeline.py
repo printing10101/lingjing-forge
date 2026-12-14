@@ -220,7 +220,11 @@ class DataPipeline:
         if not features:
             raise ValueError("没有成功处理任何特征")
 
-        if self.config.fusion.fusion_method == "weighted" and isinstance(self._fusion, MultiModalFusion) or isinstance(self._fusion, CrossModalAttentionFusion):
+        if (
+            self.config.fusion.fusion_method == "weighted"
+            and isinstance(self._fusion, MultiModalFusion)
+            or isinstance(self._fusion, CrossModalAttentionFusion)
+        ):
             fused_features = self._fusion.fuse(features)
         else:
             raise ValueError("未知融合器类型")

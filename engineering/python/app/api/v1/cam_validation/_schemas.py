@@ -75,7 +75,10 @@ class TaskCreateRequest(BaseModel):
     machining_target: MachiningTarget | None = None
     target_machine_id: str = Field(default="", max_length=128)
     tool_diameter_mm: float | None = Field(
-        default=None, gt=0, strict=True, allow_inf_nan=False,
+        default=None,
+        gt=0,
+        strict=True,
+        allow_inf_nan=False,
         description=(
             "实际装刀直径 (mm，可选)。提供时体素材料去除仿真基于该直径执行"
             "（tool_source=actual）；缺省回退配置默认值并向任务写警告，"

@@ -34,11 +34,19 @@ DECISIONS = ("blocked", "warned")
 SEVERITIES = ("critical", "high", "medium", "low")
 
 # 参数白名单：只允许工艺参数，禁止任何可识别客户/零件的信息
-ALLOWED_PARAM_KEYS = frozenset({
-    "axial_depth_mm", "radial_depth_mm", "limit_depth_mm", "spindle_speed_rpm",
-    "feed_rate_mm_per_min", "feed_per_tooth_mm", "cutting_speed_m_per_min",
-    "tool_diameter_mm", "num_flutes",
-})
+ALLOWED_PARAM_KEYS = frozenset(
+    {
+        "axial_depth_mm",
+        "radial_depth_mm",
+        "limit_depth_mm",
+        "spindle_speed_rpm",
+        "feed_rate_mm_per_min",
+        "feed_per_tooth_mm",
+        "cutting_speed_m_per_min",
+        "tool_diameter_mm",
+        "num_flutes",
+    }
+)
 
 _PATH_RE = re.compile(r"(?:[A-Za-z]:\\[^\s，。；]+|/(?:[\w.-]+/)+[\w.-]+)")
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
@@ -50,8 +58,7 @@ def redact_text(text: str) -> tuple[str, list[str]]:
     """脱敏：返回（清洗后文本, 命中规则列表）。"""
     notes: list[str] = []
     cleaned = text
-    for pattern, label in ((_PATH_RE, "path"), (_EMAIL_RE, "email"),
-                           (_IP_RE, "ip"), (_LONG_ID_RE, "long_id")):
+    for pattern, label in ((_PATH_RE, "path"), (_EMAIL_RE, "email"), (_IP_RE, "ip"), (_LONG_ID_RE, "long_id")):
         if pattern.search(cleaned):
             cleaned = pattern.sub(f"<{label}>", cleaned)
             notes.append(label)
@@ -92,8 +99,11 @@ class RejectionCase:
             raise ValueError("仅接受已脱敏案例（desensitized=True）")
         if len(self.evidence_summary) > 500:
             raise ValueError("evidence_summary 超过 500 字，请截断后写入")
-        leaked = [label for pattern, label in ((_PATH_RE, "path"), (_EMAIL_RE, "email"))
-                  if pattern.search(self.evidence_summary)]
+        leaked = [
+            label
+            for pattern, label in ((_PATH_RE, "path"), (_EMAIL_RE, "email"))
+            if pattern.search(self.evidence_summary)
+        ]
         if leaked:
             raise ValueError(f"evidence_summary 仍含未脱敏内容: {leaked}，请先 redact_text")
         unknown = set(self.params) - ALLOWED_PARAM_KEYS
@@ -203,10 +213,12 @@ class RejectionCaseStore:
 
     def stats(self) -> dict[str, Any]:
         cases = self.load()
-        return {"total": len(cases),
-                "by_stage": dict(Counter(case["stage"] for case in cases)),
-                "by_severity": dict(Counter(case["severity"] for case in cases)),
-                "by_error_code": dict(Counter(code for case in cases for code in case["error_codes"]))}
+        return {
+            "total": len(cases),
+            "by_stage": dict(Counter(case["stage"] for case in cases)),
+            "by_severity": dict(Counter(case["severity"] for case in cases)),
+            "by_error_code": dict(Counter(code for case in cases for code in case["error_codes"])),
+        }
 
     def query(
         self,

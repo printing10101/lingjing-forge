@@ -175,7 +175,9 @@ class TrajectoryPredictor:
                         # 当前历史融合训练批次采用文档化的加工状态八列，
                         # 与 legacy StateField 的八列不是同一个输出契约。
                         is_fusion_training = payload.get("trainer_type") == "FusionWorldModelTrainer"
-                        self.state_schema = payload.get("state_schema", "machining_v1" if is_fusion_training else "legacy")
+                        self.state_schema = payload.get(
+                            "state_schema", "machining_v1" if is_fusion_training else "legacy"
+                        )
                         self.state_feedback = bool(payload.get("state_feedback", False))
                         if self.config.delta_output_normalization is not None and not self.state_feedback:
                             raise ValueError("增量尺度权重必须声明并提供末条状态反馈")
@@ -289,7 +291,10 @@ class TrajectoryPredictor:
                 raise ValueError("历史融合输入必须提供实际历史动作，不能补零")
             return self._predict_fused(
                 [self._coerce_unified_state(item) for item in unified_history],
-                candidate_action, horizon, initial_state, history_actions,
+                candidate_action,
+                horizon,
+                initial_state,
+                history_actions,
             )
         if history_actions is not None:
             raise ValueError("history_actions 需要对应的 unified_history")
@@ -392,8 +397,9 @@ class TrajectoryPredictor:
             raise ValueError("该权重需要完整的上一时刻加工状态，请补齐状态反馈输入")
 
         # 2. 标准化动作：[1, T + horizon, action_dim]（T=1）
-        actions_arr = self._standardize_actions(candidate_action, horizon, batch_size=1,
-                                                history_steps=len(history), history_actions=history_actions)
+        actions_arr = self._standardize_actions(
+            candidate_action, horizon, batch_size=1, history_steps=len(history), history_actions=history_actions
+        )
 
         # 3. 转 torch 张量
         geo_tensor = torch.from_numpy(geo_input).to(self._device)

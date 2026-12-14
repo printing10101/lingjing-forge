@@ -416,7 +416,9 @@ def _require_ontology_reviewer(user: dict = Depends(get_current_user)) -> str:
 
 
 class OntologyScanRequest(BaseModel):
-    candidate: dict[str, Any] = Field(..., description="知识候选结构（支持 entity_types/relation_types/parameters/conditions）")
+    candidate: dict[str, Any] = Field(
+        ..., description="知识候选结构（支持 entity_types/relation_types/parameters/conditions）"
+    )
     source_id: str = Field(..., min_length=1, description="候选来源标识")
     doc_sha256: str = Field("", description="来源文档 SHA-256 校验值")
 

@@ -495,12 +495,14 @@ class FusionWorldModelTrainer:
 
     def _capture_training_state(self) -> dict[str, Any]:
         """深拷贝，防止后续 optimizer.step 原地改变最佳轮快照。"""
-        return deepcopy({
-            "model": self.model.state_dict(),
-            "optimizer": self.optimizer.state_dict(),
-            "scaler": self.scaler.state_dict() if self.scaler is not None else None,
-            "scheduler": self.lr_scheduler.state_dict() if self.lr_scheduler is not None else None,
-        })
+        return deepcopy(
+            {
+                "model": self.model.state_dict(),
+                "optimizer": self.optimizer.state_dict(),
+                "scaler": self.scaler.state_dict() if self.scaler is not None else None,
+                "scheduler": self.lr_scheduler.state_dict() if self.lr_scheduler is not None else None,
+            }
+        )
 
     def _restore_training_state(self, snapshot: dict[str, Any]) -> None:
         self.model.load_state_dict(snapshot["model"])
@@ -519,7 +521,9 @@ class FusionWorldModelTrainer:
             if copied_weights is not None:
                 if len(copied_weights) != dimension:
                     raise ValueError(f"loss_weights 长度必须等于 state_dim ({dimension})")
-                if any(not math.isfinite(value) or value < 0 for value in copied_weights) or not any(value > 0 for value in copied_weights):
+                if any(not math.isfinite(value) or value < 0 for value in copied_weights) or not any(
+                    value > 0 for value in copied_weights
+                ):
                     raise ValueError("loss_weights必须非负有限，且至少一项为正")
             if normalization is not None and copied_weights is not None:
                 raise ValueError("损失标准化与手工权重不能叠加")
@@ -537,9 +541,15 @@ class FusionWorldModelTrainer:
             if hasattr(self, "scaler"):
                 self.scaler = None
 
-    def _compute_loss(self, pred: "torch.Tensor", target: "torch.Tensor", *, validation: bool = False) -> "torch.Tensor":
+    def _compute_loss(
+        self, pred: "torch.Tensor", target: "torch.Tensor", *, validation: bool = False
+    ) -> "torch.Tensor":
         """按维加权 MSE（loss_weights 为 None 时退化为普通 MSE）."""
-        normalization = self.selection_loss_normalization if validation and self.selection_loss_normalization is not None else self.loss_normalization
+        normalization = (
+            self.selection_loss_normalization
+            if validation and self.selection_loss_normalization is not None
+            else self.loss_normalization
+        )
         if normalization is not None:
             scale = torch.as_tensor(normalization["scale"], dtype=torch.float32, device=pred.device).view(1, 1, -1)
             loss = (((pred.float() - target.float()) / scale) ** 2).mean()
@@ -549,7 +559,9 @@ class FusionWorldModelTrainer:
         else:
             loss = self.criterion(pred, target)
         if not torch.isfinite(loss):
-            raise FusionTrainerError("[训练错误] 批次损失为非有限值。建议操作：检查数据、尺度和学习率；未执行本批次参数更新。")
+            raise FusionTrainerError(
+                "[训练错误] 批次损失为非有限值。建议操作：检查数据、尺度和学习率；未执行本批次参数更新。"
+            )
         return loss
 
     def _train_epoch(
@@ -783,8 +795,11 @@ class FusionWorldModelTrainer:
             # PyTorch < 2.0 不支持 weights_only，回退默认加载
             checkpoint = torch.load(path, map_location=self.device)
 
-        self._configure_loss(checkpoint.get("loss_weights"), checkpoint.get("loss_normalization"),
-                             checkpoint.get("selection_loss_normalization"))
+        self._configure_loss(
+            checkpoint.get("loss_weights"),
+            checkpoint.get("loss_normalization"),
+            checkpoint.get("selection_loss_normalization"),
+        )
         self.model.load_state_dict(checkpoint["model_state_dict"])
         self.optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
         self.current_epoch = checkpoint.get("epoch", 0)
@@ -874,7 +889,11 @@ class FusionWorldModelTrainer:
             else None,
             "final_val_loss": self.training_history["val_loss"][-1] if self.training_history["val_loss"] else None,
             "optimizer": self.optimizer_type,
-            "loss_function": "train_persistence_rmse_mse" if self.loss_normalization else "weighted_mse" if self.loss_weights else "mse",
+            "loss_function": "train_persistence_rmse_mse"
+            if self.loss_normalization
+            else "weighted_mse"
+            if self.loss_weights
+            else "mse",
             "selection_loss_normalization": deepcopy(self.selection_loss_normalization),
             "device": str(self.device),
             "use_amp": self.use_amp,

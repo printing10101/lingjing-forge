@@ -102,6 +102,7 @@ class _FeatureCodeMixin:
             spindle_speed = self._config_limiter.limit_spindle_rpm(spindle_speed, context=context_label)
             feed_rate = self._config_limiter.limit_feed_rate(feed_rate, context=context_label)
         return spindle_speed, feed_rate, params_source
+
     _five_axis_planner: Any
 
     def _generate_feature_code(
@@ -557,7 +558,9 @@ class _FeatureCodeMixin:
         skip_note: str | None = None
         if depth is None:
             if kind == "raster":
-                allowance = geom.get("face_allowance_mm", cut_params.get("face_allowance_mm", DEFAULT_FACE_ALLOWANCE_MM))
+                allowance = geom.get(
+                    "face_allowance_mm", cut_params.get("face_allowance_mm", DEFAULT_FACE_ALLOWANCE_MM)
+                )
                 try:
                     allowance = float(allowance)
                 except (TypeError, ValueError):

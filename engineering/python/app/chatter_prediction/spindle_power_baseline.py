@@ -21,8 +21,7 @@ import numpy as np
 
 MAX_BASELINE_CONFIDENCE: float = 0.65
 BASELINE_DISCLAIMER: str = (
-    "低成本主轴功率/电流基线：仅作趋势预警与无外接传感器车间降级兜底，"
-    "不替代三向加速度计/测力计精标定与工程师审核。"
+    "低成本主轴功率/电流基线：仅作趋势预警与无外接传感器车间降级兜底，不替代三向加速度计/测力计精标定与工程师审核。"
 )
 
 
@@ -101,7 +100,11 @@ def assess_spindle_power_chatter(
     window = np.hanning(arr.size)
     spectrum = np.fft.rfft(ac * window)
     power_spec = np.abs(spectrum) ** 2
-    freqs = np.fft.rfft_frequencies(arr.size, d=1.0 / sample_rate_hz) if hasattr(np.fft, "rfft_frequencies") else np.fft.rfftfreq(arr.size, d=1.0 / sample_rate_hz)
+    freqs = (
+        np.fft.rfft_frequencies(arr.size, d=1.0 / sample_rate_hz)
+        if hasattr(np.fft, "rfft_frequencies")
+        else np.fft.rfftfreq(arr.size, d=1.0 / sample_rate_hz)
+    )
 
     # 排除极低频漂移（<= 2 Hz）
     valid_mask = freqs > 2.0
@@ -128,9 +131,7 @@ def assess_spindle_power_chatter(
 
     warnings: list[str] = []
     if sample_rate_hz < 100.0:
-        warnings.append(
-            f"当前采样率 {sample_rate_hz:.1f}Hz 低于 100Hz，高频颤振模态可能混叠，仅作低频负载趋势参考。"
-        )
+        warnings.append(f"当前采样率 {sample_rate_hz:.1f}Hz 低于 100Hz，高频颤振模态可能混叠，仅作低频负载趋势参考。")
 
     if power_cv >= 0.15 and non_harmonic_ratio >= 0.45:
         state = "chatter"

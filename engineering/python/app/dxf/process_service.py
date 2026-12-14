@@ -294,8 +294,7 @@ class DxfProcessService:
             ctl = postprocessor or self._default_postprocessor
             features_summary = result.features.summary if result.features else {}
             result.gcode = self._run_gcode(
-                path, out_dir, ctl, user_id, features_summary, material, stock_top_z,
-                max_stepdown, face_allowance_mm
+                path, out_dir, ctl, user_id, features_summary, material, stock_top_z, max_stepdown, face_allowance_mm
             )
 
         # 收集输出文件

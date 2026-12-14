@@ -135,6 +135,7 @@ def get_state_file_path() -> str:
 _LNN_ENV = os.environ.get("LNN_ENVIRONMENT", os.environ.get("ENVIRONMENT", "development")).lower()
 _DOCS_DISABLED = _LNN_ENV == "production"
 
+
 @asynccontextmanager
 async def _app_lifespan(_app: FastAPI):
     """FastAPI lifespan 上下文：委托给 startup_event / shutdown_event（保留向后兼容）。"""

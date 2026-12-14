@@ -78,9 +78,7 @@ def inject_provenance_header(
     """将血缘注释安全注入 NC 程序头部（跳过开头的 % / Oxxxx 行；已存在则幂等跳过）。"""
     if not gcode_text or extract_provenance_id(gcode_text) is not None:
         return gcode_text
-    comment = format_provenance_header_comment(
-        provenance_id, controller_type, material=material
-    )
+    comment = format_provenance_header_comment(provenance_id, controller_type, material=material)
     lines = gcode_text.splitlines()
     insert_at = 0
     for idx, line in enumerate(lines[:3]):

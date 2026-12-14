@@ -68,8 +68,14 @@ _STATE_FIELD_INDEX: dict[str, int] = {name: idx for idx, name in enumerate(_STAT
 
 # 历史融合训练数据的输出顺序。归一化通道保留原名，不冒充实测物理量。
 _MACHINING_STATE_FIELDS = (
-    "chatter_probability", "tool_wear", "surface_roughness", "vibration_rms",
-    "temperature_over_100c", "cutting_force_norm", "mrr_norm", "confidence",
+    "chatter_probability",
+    "tool_wear",
+    "surface_roughness",
+    "vibration_rms",
+    "temperature_over_100c",
+    "cutting_force_norm",
+    "mrr_norm",
+    "confidence",
 )
 
 
@@ -299,14 +305,18 @@ class WorldModelService(BaseSingletonService):
         predictor = self._get_or_load_predictor(model_uri)
         training_inputs = getattr(predictor, "training_input_contract", {})
         normalization = getattr(predictor.config, "input_normalization", None)
-        return {"model_uri": model_uri, "use_fusion": predictor.config.use_fusion,
-                "feature_dim": predictor.config.feature_dim, "state_feedback": predictor.state_feedback,
-                "feedback_fields": list(_MACHINING_STATE_FIELDS) if predictor.state_feedback else [],
-                "training_history_steps": training_inputs.get("history_steps", []),
-                "training_horizon": training_inputs.get("training_horizon"),
-                "input_normalization": normalization["method"] if normalization else "none",
-                "caller_input_units": "original",
-                "geometry_sources": list_geometry_sources() if predictor.config.use_fusion else []}
+        return {
+            "model_uri": model_uri,
+            "use_fusion": predictor.config.use_fusion,
+            "feature_dim": predictor.config.feature_dim,
+            "state_feedback": predictor.state_feedback,
+            "feedback_fields": list(_MACHINING_STATE_FIELDS) if predictor.state_feedback else [],
+            "training_history_steps": training_inputs.get("history_steps", []),
+            "training_horizon": training_inputs.get("training_horizon"),
+            "input_normalization": normalization["method"] if normalization else "none",
+            "caller_input_units": "original",
+            "geometry_sources": list_geometry_sources() if predictor.config.use_fusion else [],
+        }
 
     async def predict(self, request: WorldModelPredictRequest) -> WorldModelPredictResponse:
         """执行轨迹预测（不走工作流，直接调用插件层）.
@@ -343,26 +353,46 @@ class WorldModelService(BaseSingletonService):
                     raise InvalidStateError("零件任务与直接几何输入不能同时提供，请选择一种输入来源。")
                 if not predictor.config.use_fusion:
                     raise InvalidStateError("当前模型不使用零件几何，请选择融合模型或移除零件来源。")
-                geometry = (await asyncio.to_thread(
-                    prepare_geometry, request.feature_task_id, request.millimeters_per_unit, request.feature_task_updated_at
-                ))["geometry"]
+                geometry = (
+                    await asyncio.to_thread(
+                        prepare_geometry,
+                        request.feature_task_id,
+                        request.millimeters_per_unit,
+                        request.feature_task_updated_at,
+                    )
+                )["geometry"]
                 if request.fusion_history is not None:
                     from app.services.world_model_history import prepare_fusion_history
 
                     prepared_history = prepare_fusion_history(
-                        request.fusion_history, geometry,
+                        request.fusion_history,
+                        geometry,
                         training_steps=predictor.training_input_contract.get("history_steps", []),
                         feedback_fields=list(_MACHINING_STATE_FIELDS) if predictor.state_feedback else [],
                     )
                 else:
                     dynamics = DynamicsStateBridge.from_current_state_strict(request.current_state)
-                    if any(not np.isfinite(getattr(dynamics, name)) or getattr(dynamics, name) < 0 for name in (
-                        "spindle_speed", "feed_rate", "depth_of_cut", "tool_wear", "vibration_rms")) or not np.isfinite(dynamics.temperature):
+                    if any(
+                        not np.isfinite(getattr(dynamics, name)) or getattr(dynamics, name) < 0
+                        for name in ("spindle_speed", "feed_rate", "depth_of_cut", "tool_wear", "vibration_rms")
+                    ) or not np.isfinite(dynamics.temperature):
                         raise InvalidStateError("加工状态必须为有限数，转速、进给、切深、磨损和振动必须非负。")
-                    unified_input = UnifiedState.from_dict({"geometry": geometry, "dynamics": {
-                        name: getattr(dynamics, name) for name in (
-                            "spindle_speed", "feed_rate", "depth_of_cut", "tool_wear", "vibration_rms", "temperature")
-                    }}).to_dict()
+                    unified_input = UnifiedState.from_dict(
+                        {
+                            "geometry": geometry,
+                            "dynamics": {
+                                name: getattr(dynamics, name)
+                                for name in (
+                                    "spindle_speed",
+                                    "feed_rate",
+                                    "depth_of_cut",
+                                    "tool_wear",
+                                    "vibration_rms",
+                                    "temperature",
+                                )
+                            },
+                        }
+                    ).to_dict()
             # 1. 动作字典 ndarray，扩展为 [horizon, action_dim]
             action_arr = self._action_dict_to_array(
                 request.candidate_action,
@@ -382,7 +412,8 @@ class WorldModelService(BaseSingletonService):
                 prediction = predictor.predict(
                     unified_history=prepared_history.states,
                     history_actions=prepared_history.actions,
-                    candidate_action=action_arr, horizon=request.horizon,
+                    candidate_action=action_arr,
+                    horizon=request.horizon,
                     initial_state=prepared_history.initial_state,
                 )
                 prediction.model_info["input_history"] = prepared_history.summary
@@ -393,8 +424,12 @@ class WorldModelService(BaseSingletonService):
                 if predictor.state_feedback:
                     missing = [name for name in _MACHINING_STATE_FIELDS if name not in request.current_state]
                     if missing:
-                        raise InvalidStateError(f"[状态反馈缺失] 缺少 {missing}。建议操作：提供模型训练口径的上一时刻状态。")
-                    initial_state = np.asarray([request.current_state[name] for name in _MACHINING_STATE_FIELDS], dtype=np.float32)
+                        raise InvalidStateError(
+                            f"[状态反馈缺失] 缺少 {missing}。建议操作：提供模型训练口径的上一时刻状态。"
+                        )
+                    initial_state = np.asarray(
+                        [request.current_state[name] for name in _MACHINING_STATE_FIELDS], dtype=np.float32
+                    )
                 prediction = predictor.predict(
                     unified_state=unified_input,
                     candidate_action=action_arr,
@@ -417,7 +452,13 @@ class WorldModelService(BaseSingletonService):
             )
 
             elapsed_ms = (time.perf_counter() - start_time) * 1000
-            mode = "fusion_history" if prepared_history is not None else "fusion" if unified_input is not None else "legacy"
+            mode = (
+                "fusion_history"
+                if prepared_history is not None
+                else "fusion"
+                if unified_input is not None
+                else "legacy"
+            )
             logger.info(
                 "世界模型预测完成: model_uri=%s horizon=%d mode=%s time=%.2fms",
                 request.model_uri,

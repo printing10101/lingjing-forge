@@ -641,4 +641,3 @@ class ChatterPredictionPipeline:
             ltc_active_ratio=ltc_active_ratio,
             chatter_report_ready=chatter_report_ready,
         )
-

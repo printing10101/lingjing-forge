@@ -141,7 +141,7 @@ def apply_frequency_matched_mimo(
     for m_te in frf_model["target_orders"]:
         f_ac_spec[:, :, m_te] = v_spec[:, :, m_te] @ np.asarray(frf_model["matrices"][int(m_te)], dtype=np.complex128)
     f_ac = np.fft.irfft(f_ac_spec, n=n_angles, axis=-1)
-    raw_ac = np.sqrt(np.mean(np.sum(f_ac ** 2, axis=1), axis=-1))
+    raw_ac = np.sqrt(np.mean(np.sum(f_ac**2, axis=1), axis=-1))
     f_ac = f_ac * (ac_arr / np.maximum(raw_ac, 1e-8))[:, None, None]
     u_dc = np.asarray(frf_model["mean_u_dc"], dtype=np.float64)[None, :, None]
     return np.linalg.norm(dc_arr[:, None, None] * u_dc + f_ac, axis=1)
@@ -220,10 +220,14 @@ def _build_runout_recommendations(
     if not force_calibrated:
         recs.append("当前处于未标定振动包络模式，载荷不均度可信，但绝对幅值非牛顿力单位。")
     if risk_level == "critical":
-        recs.append(f"第 {dominant_tooth} 齿载荷显著偏高（不均度 {imbalance_ratio * 100:.1f}%），建议停机检查刀柄跳动、夹头偏心及单齿崩刃。")
+        recs.append(
+            f"第 {dominant_tooth} 齿载荷显著偏高（不均度 {imbalance_ratio * 100:.1f}%），建议停机检查刀柄跳动、夹头偏心及单齿崩刃。"
+        )
         recs.append("若需继续试切，建议将进给速度下调 20% 至 30% 并复核表面质量。")
     elif risk_level == "warning":
-        recs.append(f"第 {dominant_tooth} 齿载荷略偏高（不均度 {imbalance_ratio * 100:.1f}%），建议下次换刀前复测径向跳动并适当保守设定进给。")
+        recs.append(
+            f"第 {dominant_tooth} 齿载荷略偏高（不均度 {imbalance_ratio * 100:.1f}%），建议下次换刀前复测径向跳动并适当保守设定进给。"
+        )
     else:
         recs.append(f"各齿载荷分布较均衡（不均度 {imbalance_ratio * 100:.1f}%），未检出明显单齿跳动过载。")
     if peak_exceeded:
@@ -254,8 +258,16 @@ def diagnose_runout_from_vibration(
 
     has_calibration = frf_model is not None and dc_norm_n is not None and ac_rms_n is not None
     if has_calibration:
-        dc_arr = np.full(n_samples, float(dc_norm_n), dtype=np.float64) if np.ndim(dc_norm_n) == 0 else np.asarray(dc_norm_n, dtype=np.float64)
-        ac_arr = np.full(n_samples, float(ac_rms_n), dtype=np.float64) if np.ndim(ac_rms_n) == 0 else np.asarray(ac_rms_n, dtype=np.float64)
+        dc_arr = (
+            np.full(n_samples, float(dc_norm_n), dtype=np.float64)
+            if np.ndim(dc_norm_n) == 0
+            else np.asarray(dc_norm_n, dtype=np.float64)
+        )
+        ac_arr = (
+            np.full(n_samples, float(ac_rms_n), dtype=np.float64)
+            if np.ndim(ac_rms_n) == 0
+            else np.asarray(ac_rms_n, dtype=np.float64)
+        )
         envelopes = apply_frequency_matched_mimo(frf_model, aligned, dc_arr, ac_arr)
         calibration_mode = "calibrated_frf"
         unit = "N"

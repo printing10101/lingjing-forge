@@ -580,4 +580,3 @@ class CuttingParametersPipeline:
             tool_diameter_mm=task.tool_diameter_mm,
             chatter_params_ready=chatter_params_ready,
         )
-

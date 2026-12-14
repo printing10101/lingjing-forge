@@ -27,8 +27,11 @@ class PreparedFusionHistory:
 
 
 def prepare_fusion_history(
-    payload: dict[str, Any], geometry: dict[str, Any], *,
-    training_steps: list[int], feedback_fields: list[str],
+    payload: dict[str, Any],
+    geometry: dict[str, Any],
+    *,
+    training_steps: list[int],
+    feedback_fields: list[str],
 ) -> PreparedFusionHistory:
     """时间单位为秒；记录由旧到新，每条动作对应同条状态的训练输入。"""
     if not isinstance(payload, dict) or payload.get("schema_version") != 1:
@@ -51,7 +54,10 @@ def prepare_fusion_history(
         if not isinstance(sample, dict):
             raise InvalidStateError(f"历史第{index + 1}条必须是对象。")
         timestamp = _number(sample.get("time_seconds"), f"samples[{index}].time_seconds")
-        if times and (timestamp <= times[-1] or not math.isclose(timestamp - times[-1], period, rel_tol=1e-5, abs_tol=period * 1e-6)):
+        if times and (
+            timestamp <= times[-1]
+            or not math.isclose(timestamp - times[-1], period, rel_tol=1e-5, abs_tol=period * 1e-6)
+        ):
             raise InvalidStateError("历史时间须由旧到新严格递增，且间隔须与声明值一致；不自动重采样。")
         times.append(timestamp)
         state, action = sample.get("current_state"), sample.get("action")
@@ -76,10 +82,18 @@ def prepare_fusion_history(
     action_array = np.asarray(actions, dtype=np.float32)
     if not np.isfinite(action_array).all() or (initial_state is not None and not np.isfinite(initial_state).all()):
         raise InvalidStateError("历史数值超出模型浮点范围。")
-    return PreparedFusionHistory(states, action_array, initial_state, {
-        "source": source.strip(), "source_verification": "user_declared",
-        "history_steps": len(samples), "sample_period_seconds": period,
-        "time_start_seconds": times[0], "time_end_seconds": times[-1],
-        "training_window_match": "matched" if training_steps else "unknown",
-        "training_sample_period_match": "unknown",
-    })
+    return PreparedFusionHistory(
+        states,
+        action_array,
+        initial_state,
+        {
+            "source": source.strip(),
+            "source_verification": "user_declared",
+            "history_steps": len(samples),
+            "sample_period_seconds": period,
+            "time_start_seconds": times[0],
+            "time_end_seconds": times[-1],
+            "training_window_match": "matched" if training_steps else "unknown",
+            "training_sample_period_match": "unknown",
+        },
+    )

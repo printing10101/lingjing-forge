@@ -376,7 +376,6 @@ class IObservabilitySink(ITraceSink, IMetricSink, ILogSink, ISnapshotStore):
     """
 
 
-
 __all__ = [
     "LogLevel",
     "TraceSpan",

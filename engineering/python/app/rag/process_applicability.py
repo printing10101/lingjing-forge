@@ -73,7 +73,11 @@ def check_applicability(record: dict, conditions: dict | None) -> dict:
     mismatched = []
     if actual.tool != record["tool"]:
         mismatched.append("tool")
-    if not limits.hardness_min_hrc <= actual.hardness_hrc <= limits.hardness_max_hrc or not limits.hardness_max_inclusive and actual.hardness_hrc == limits.hardness_max_hrc:
+    if (
+        not limits.hardness_min_hrc <= actual.hardness_hrc <= limits.hardness_max_hrc
+        or not limits.hardness_max_inclusive
+        and actual.hardness_hrc == limits.hardness_max_hrc
+    ):
         mismatched.append("hardness_hrc")
     if not limits.diameter_min_mm <= actual.diameter_mm <= limits.diameter_max_mm:
         mismatched.append("diameter_mm")

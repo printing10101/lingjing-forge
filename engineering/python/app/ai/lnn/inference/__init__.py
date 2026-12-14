@@ -35,4 +35,3 @@ def __getattr__(name: str) -> Any:
     val = getattr(importlib.import_module(mod_path), attr)
     globals()[name] = val
     return val
-
