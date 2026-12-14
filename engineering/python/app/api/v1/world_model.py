@@ -34,6 +34,7 @@ import numpy as np
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from app.api.v1._shared.task_responses import TaskError, TaskSuccess
 from app.auth.permissions import require_permission
 from app.core.response import ErrorCode, error, success
 from app.dependencies import get_world_model_service
@@ -160,7 +161,12 @@ def _handle_service_exception(e: Exception, *, action: str):
 # 端点 1: GET /versions —— 列出世界模型版本
 
 
-@router.get("/input-requirements", dependencies=[Depends(require_permission("world_model:write"))])
+@router.get(
+    "/input-requirements",
+    response_model=TaskSuccess[dict[str, Any]] | TaskError,
+    response_model_exclude_unset=True,
+    dependencies=[Depends(require_permission("world_model:write"))],
+)
 async def input_requirements(model_uri: str = Query(..., min_length=1, max_length=256)):
     """读取训练模型输入要求与可选零件来源。"""
     try:
@@ -175,7 +181,12 @@ class GeometryInputRequest(BaseModel):
     millimeters_per_unit: float | None = Field(None, gt=0, allow_inf_nan=False)
 
 
-@router.post("/prepare-geometry", dependencies=[Depends(require_permission("world_model:write"))])
+@router.post(
+    "/prepare-geometry",
+    response_model=TaskSuccess[dict[str, Any]] | TaskError,
+    response_model_exclude_unset=True,
+    dependencies=[Depends(require_permission("world_model:write"))],
+)
 async def prepare_geometry_input(request: GeometryInputRequest):
     """读取已审核特征和原始网格，预览融合模型使用的几何与尺度来源。"""
     from app.services.world_model_inputs import prepare_geometry

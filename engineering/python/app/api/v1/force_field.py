@@ -77,7 +77,16 @@ class TransferFrfRequest(BaseModel):
     demo_runout_overload: float = Field(0.45, ge=0.0, le=1.5, description="演示信号逐齿偏心强度")
 
 
-@router.post("/diagnose-runout", dependencies=[Depends(require_permission("chatter_prediction:read"))])
+class ForceFieldResponse(BaseModel):
+    ok: bool
+    data: dict[str, Any]
+
+
+@router.post(
+    "/diagnose-runout",
+    response_model=ForceFieldResponse,
+    dependencies=[Depends(require_permission("chatter_prediction:read"))],
+)
 def diagnose_runout_endpoint(req: DiagnoseRunoutRequest) -> dict[str, Any]:
     """无编码器 4x+1x 消歧逐齿跳动过载诊断。"""
     try:
@@ -103,7 +112,11 @@ def diagnose_runout_endpoint(req: DiagnoseRunoutRequest) -> dict[str, Any]:
         raise HTTPException(status_code=500, detail="力场跳动诊断计算失败") from exc
 
 
-@router.post("/transfer-frf", dependencies=[Depends(require_permission("chatter_prediction:read"))])
+@router.post(
+    "/transfer-frf",
+    response_model=ForceFieldResponse,
+    dependencies=[Depends(require_permission("chatter_prediction:read"))],
+)
 def transfer_frf_endpoint(req: TransferFrfRequest) -> dict[str, Any]:
     """免锤击连续物理频率 FRF 跨转速迁移诊断。"""
     try:

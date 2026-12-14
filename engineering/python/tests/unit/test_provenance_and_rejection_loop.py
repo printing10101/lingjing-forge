@@ -10,7 +10,8 @@ import pytest
 
 from app.agent.orchestrator import AgentOrchestrator
 from app.audit.audit_log import AuditLog
-from app.cam_validation.cam_store import CamTaskStore, CamValidationTask
+from app.cam_validation.cam_store import CamTaskStore, CamValidationTask, FeatureValidationResult
+from app.simulation.kinematics import load_profile
 from app.cam_validation.rejection_case_store import (
     RejectionCaseStore,
     build_desensitized_case,
@@ -68,6 +69,17 @@ class TestValidatedDncAudit:
                     source_gcode_sha256=hashlib.sha256(program.read_bytes()).hexdigest(),
                     controller_type="fanuc_0i",
                     status="succeeded",
+                    target_machine_id="vmc_fanuc_01",
+                    machine_profile_id="vmc_850",
+                    machine_profile=load_profile("vmc_850").to_dict(),
+                    feature_validation_results=[
+                        FeatureValidationResult(
+                            feature_id="F1", feature_type="hole", line_range=(1, 2),
+                            review_status="confirmed", internal_check_passed=True, cam_check_passed=True,
+                        )
+                    ],
+                    geometry_check={"status": "passed", "scope": "complete"},
+                    voxel_tool_source="actual",
                     voxel_check_passed=True,
                     voxel_collision_count=0,
                     kinematics_check_passed=True,

@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from app.cam_validation.cam_store import CamTaskStore, CamValidationTask
+from app.cam_validation.cam_store import CamTaskStore, CamValidationTask, FeatureValidationResult
+from app.simulation.kinematics import load_profile
 from app.dnc.nc_gate import ALLOW_UNVALIDATED_ENV, get_dispatch_block_reason
 from app.evaluation.service import DimensionResult, EvalReport
 
@@ -24,6 +25,17 @@ def approved_program(tmp_path, monkeypatch):
     program.write_bytes(content)
     task = CamValidationTask(task_id="bound-content", source_gcode_file_path=str(program),
         source_gcode_sha256=hashlib.sha256(content).hexdigest(), status="succeeded",
+        target_machine_id="offline-test",
+        machine_profile_id="vmc_850",
+        machine_profile=load_profile("vmc_850").to_dict(),
+        feature_validation_results=[
+            FeatureValidationResult(
+                feature_id="F1", feature_type="hole", line_range=(1, 2),
+                review_status="confirmed", internal_check_passed=True, cam_check_passed=True,
+            )
+        ],
+        geometry_check={"status": "passed", "scope": "complete"},
+        voxel_tool_source="actual",
         voxel_check_passed=True, kinematics_check_passed=True, completed_at=1)
     store.add_task(task)
     yield program, task, content

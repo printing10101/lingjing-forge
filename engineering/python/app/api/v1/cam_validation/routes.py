@@ -120,7 +120,12 @@ def _compare_solid(content: bytes, options: str) -> dict[str, Any]:
         _solid_worker.release()
 
 
-@router.post("/solid-comparison", dependencies=[Depends(require_permission("cam_validation:run"))])
+@router.post(
+    "/solid-comparison",
+    response_model=TaskSuccess[dict[str, Any]] | TaskError,
+    response_model_exclude_unset=True,
+    dependencies=[Depends(require_permission("cam_validation:run"))],
+)
 async def solid_comparison(
     file: UploadFile = File(...), options: str = Form(..., max_length=2000000)
 ) -> dict[str, Any]:

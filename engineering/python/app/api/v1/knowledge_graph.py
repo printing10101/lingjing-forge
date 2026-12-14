@@ -427,7 +427,43 @@ class OntologyRejectRequest(BaseModel):
     reason: str = Field("", max_length=500, description="拒绝原因（例如：与现有标准键重复）")
 
 
-@router.get("/ontology/registry", dependencies=[Depends(require_permission("kg:read"))])
+class OntologyRegistryResponse(BaseModel):
+    ok: bool
+    fixed: dict[str, list[str]]
+    approved: dict[str, list[str]]
+    active: dict[str, list[str]]
+
+
+class ProposalListResponse(BaseModel):
+    ok: bool
+    counts: dict[str, int]
+    proposals: list[dict[str, Any]]
+
+
+class ProposalScanResponse(BaseModel):
+    ok: bool
+    detected: int
+    proposals: list[dict[str, Any]]
+
+
+class ProposalDecisionResponse(BaseModel):
+    ok: bool
+    changed: bool
+    proposal: dict[str, Any]
+
+
+class StandardsAuditResponse(BaseModel):
+    ok: bool
+    as_of: str
+    verified_at: str | None
+    verification_source: Any
+    counts: dict[str, int]
+    results: list[dict[str, Any]]
+
+
+@router.get(
+    "/ontology/registry", response_model=OntologyRegistryResponse, dependencies=[Depends(require_permission("kg:read"))]
+)
 def get_ontology_registry() -> dict[str, Any]:
     """返回当前生效的制造本体词典（固定核心 + 人工批准扩展）。"""
     from app.knowledge_graph.ontology_proposal import (
@@ -458,7 +494,9 @@ def get_ontology_registry() -> dict[str, Any]:
     }
 
 
-@router.get("/ontology/proposals", dependencies=[Depends(require_permission("kg:read"))])
+@router.get(
+    "/ontology/proposals", response_model=ProposalListResponse, dependencies=[Depends(require_permission("kg:read"))]
+)
 def list_ontology_proposals(
     status: str = Query("all", pattern="^(all|pending|approved|rejected)$"),
     kind: str = Query("", pattern="^(|entity_type|relation_type|property_key)$"),
@@ -480,7 +518,7 @@ def list_ontology_proposals(
     return {"ok": True, "counts": counts, "proposals": [p.to_dict() for p in filtered]}
 
 
-@router.post("/ontology/proposals/scan")
+@router.post("/ontology/proposals/scan", response_model=ProposalScanResponse)
 def scan_ontology_candidate(
     req: OntologyScanRequest,
     actor: str = Depends(_require_ontology_reviewer),
@@ -496,7 +534,7 @@ def scan_ontology_candidate(
     }
 
 
-@router.post("/ontology/proposals/{proposal_id}/approve")
+@router.post("/ontology/proposals/{proposal_id}/approve", response_model=ProposalDecisionResponse)
 def approve_ontology_proposal(
     proposal_id: str,
     actor: str = Depends(_require_ontology_reviewer),
@@ -513,7 +551,7 @@ def approve_ontology_proposal(
     return {"ok": True, "changed": changed, "proposal": proposal.to_dict()}
 
 
-@router.post("/ontology/proposals/{proposal_id}/reject")
+@router.post("/ontology/proposals/{proposal_id}/reject", response_model=ProposalDecisionResponse)
 def reject_ontology_proposal(
     proposal_id: str,
     req: OntologyRejectRequest | None = None,
@@ -532,7 +570,9 @@ def reject_ontology_proposal(
     return {"ok": True, "changed": changed, "proposal": proposal.to_dict()}
 
 
-@router.get("/standards/audit", dependencies=[Depends(require_permission("kg:read"))])
+@router.get(
+    "/standards/audit", response_model=StandardsAuditResponse, dependencies=[Depends(require_permission("kg:read"))]
+)
 def audit_national_standards(
     as_of: str | None = Query(None, description="查询日期 YYYY-MM-DD（默认当天）"),
 ) -> dict[str, Any]:
